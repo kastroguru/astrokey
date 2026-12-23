@@ -11,6 +11,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.domain.model.AstroData
 import eu.kastroguru.astrodiary.domain.model.ChartUtil
 import eu.kastroguru.astrodiary.domain.model.Planet
@@ -22,55 +23,84 @@ class AstroChartView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     var astroData: AstroData? = null
-        set(value) { field = value; invalidate() }
+        set(value) {
+            val first = field == null && value != null
+            field = value
+            if (first) reveal()
+            invalidate()
+        }
 
     // ── Ring radii ────────────────────────────────────────────────────────────
-    private val R_SIGN_OUT = 0.98f   // outer zodiac ring edge
-    private val R_SIGN_IN  = 0.88f   // inner zodiac ring edge — wider band = more room for glyphs
-    private val R_PLANET   = 0.75f   // planet glyph ring
-    private val R_DEG      = 0.67f   // dedicated degree-number ring (between planets and house nums)
-    private val R_HOUSE    = 0.53f   // outer boundary of house number band (reduced toward R_ASPECT)
-    private val R_HNUM     = 0.505f  // house numbers — midpoint between R_HOUSE (0.53) and R_ASPECT (0.48)
-    private val R_ASPECT   = 0.48f   // aspect lines drawn at this radius
+    private val R_SIGN_OUT = 0.985f  // outer zodiac ring edge
+    private val R_SIGN_IN  = 0.875f  // inner zodiac ring edge
+    private val R_PLANET   = 0.775f  // planet glyphs
+    private val R_DEG      = 0.676f  // whole degrees
+    private val R_MIN      = 0.618f  // minutes, smaller and paler
+    private val R_HOUSE    = 0.565f  // outer edge of the house-number band
+    private val R_HNUM     = 0.530f
+    private val R_ASPECT   = 0.495f  // aspect lines end here
 
     // ── Aspect definitions ────────────────────────────────────────────────────
-    private data class AspectDef(val angle: Int, val orb: Float, val color: Int, val width: Float, val symbol: String)
+    private data class AspectDef(val angle: Int, val orb: Float, val width: Float)
     private val ASPECTS = listOf(
-        AspectDef(  0, 8f, Color.parseColor("#1A1ABB"), 2.2f, "☌"),   // conjunction – deep blue
-        AspectDef( 60, 6f, Color.parseColor("#0A6644"), 1.8f, "⚹"),   // sextile – dark teal
-        AspectDef( 90, 8f, Color.parseColor("#CC0000"), 2.2f, "□"),   // square – dark red
-        AspectDef(120, 8f, Color.parseColor("#0055BB"), 2.2f, "△"),   // trine – strong blue
-        AspectDef(150, 5f, Color.parseColor("#886600"), 1.5f, "⚻"),   // quincunx – dark amber
-        AspectDef(180, 8f, Color.parseColor("#111111"), 2.2f, "☍")    // opposition – black
+        AspectDef(0, 8f, 1.4f), AspectDef(60, 6f, 1.2f), AspectDef(90, 8f, 1.5f),
+        AspectDef(120, 8f, 1.5f), AspectDef(150, 5f, 1.0f), AspectDef(180, 8f, 1.5f),
     )
 
-    // ── Colours ───────────────────────────────────────────────────────────────
-    private val C_BG        = Color.WHITE
-    private val C_SIGN_BAND = Color.parseColor("#EEEDF4")
-    private val C_SIGN_TXT  = Color.parseColor("#1A1A3A")
-    private val C_SIGN_LINE = Color.parseColor("#888888")
-    private val C_AXIS      = Color.parseColor("#222222")
-    private val C_HOUSE     = Color.parseColor("#777777")
-    private val C_HOUSE_NUM = Color.parseColor("#444444")
-    private val C_PLANET    = Color.parseColor("#1A1A3A")
-    private val C_DEG       = Color.parseColor("#888888")
-    private val C_TICK      = Color.parseColor("#999999")
-    private val C_CIRCLE    = Color.parseColor("#999999")
-
     private fun mk(b: Paint.() -> Unit) = Paint(Paint.ANTI_ALIAS_FLAG).apply(b)
-    private val bgPaint     = mk { color = C_BG;        style = Paint.Style.FILL }
-    private val bandFill    = mk { color = C_SIGN_BAND; style = Paint.Style.FILL }
-    private val bandMask    = mk { color = C_BG;        style = Paint.Style.FILL }
-    private val signLinePnt = mk { color = C_SIGN_LINE; style = Paint.Style.STROKE; strokeWidth = 1.5f }
-    private val signTxtPnt  = mk { color = C_SIGN_TXT;  textAlign = Paint.Align.CENTER }
-    private val axisPnt     = mk { color = C_AXIS;      style = Paint.Style.STROKE; strokeWidth = 4.5f }
-    private val housePnt    = mk { color = C_HOUSE;     style = Paint.Style.STROKE; strokeWidth = 3f }
-    private val houseNumPnt = mk { color = C_HOUSE_NUM; textAlign = Paint.Align.CENTER }
-    private val planetPnt      = mk { color = C_PLANET;    textAlign = Paint.Align.CENTER }
-    private val degPnt         = mk { color = C_DEG;       textAlign = Paint.Align.CENTER }
-    private val retrogradePnt  = mk { textAlign = Paint.Align.LEFT; textSize = 10f }
-    private val tickPnt     = mk { color = C_TICK;      style = Paint.Style.STROKE; strokeWidth = 1.5f }
-    private val circlePnt   = mk { color = C_CIRCLE;    style = Paint.Style.STROKE; strokeWidth = 1.5f }
+    private val axisPnt     = mk { style = Paint.Style.STROKE; strokeWidth = 4.5f; strokeCap = Paint.Cap.ROUND }
+    private val housePnt    = mk { style = Paint.Style.STROKE; strokeWidth = 3f }
+    private val houseNumPnt = mk { color = WheelArt.INK_SOFT; textAlign = Paint.Align.CENTER }
+    private val textPnt     = mk { textAlign = Paint.Align.CENTER }
+    private val boldFont    = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+
+    // ── Arrival ───────────────────────────────────────────────────────────────
+    /** 0 → 1 the first time a chart is shown: the planets travel out to their places, then the aspects are drawn. */
+    private var arrived = 1f
+    private var arrival: android.animation.ValueAnimator? = null
+
+    private fun reveal() {
+        arrival?.cancel()
+        arrived = 0f
+        arrival = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1300
+            interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+            addUpdateListener { arrived = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    /** Straight to the finished picture, for a wheel that is printed rather than watched. */
+    fun finishArrival() { arrival?.cancel(); arrived = 1f }
+
+    // ── Selection ─────────────────────────────────────────────────────────────
+    /** Tap a planet to single out its aspects and read its position; tap elsewhere to let go. */
+    private var selected: String? = null
+    private class Hit(val key: String, val x: Float, val y: Float)
+    private val hits = ArrayList<Hit>()
+
+    private fun select(x: Float, y: Float) {
+        val cx = width / 2f; val cy = height / 2f
+        val px = (x - tx - cx) / scale + cx
+        val py = (y - ty - cy) / scale + cy
+        val reach = min(cx, cy) * 0.1f
+        val hit = hits.minByOrNull { hypot(it.x - px, it.y - py) }?.takeIf { hypot(it.x - px, it.y - py) < reach }
+        selected = hit?.key?.takeIf { it != selected }
+        hit?.let { announceForAccessibility(description(it.key)) }
+        invalidate()
+    }
+
+    private fun description(key: String): String {
+        val planet = Planet.values().first { it.key == key }
+        val pos = astroData?.planets?.get(key) ?: return planet.localizedName(context)
+        return planet.localizedName(context) + ", " + ZodiacSign.fromId(pos.sign).localizedName(context) + " " +
+            position(pos.absoluteDegree) + ", " + context.getString(R.string.wheel_house, pos.house)
+    }
+
+    private fun position(absolute: Double): String {
+        val inSign = absolute.mod(30.0)
+        return "%d°%02d′".format(inSign.toInt(), ((inSign % 1.0) * 60).toInt())
+    }
 
     // ── Zoom / pan ────────────────────────────────────────────────────────────
     // dragEnabled: single-finger pan is locked until the user has pinched once.
@@ -87,10 +117,16 @@ class AstroChartView @JvmOverloads constructor(
         override fun onDoubleTap(e: MotionEvent): Boolean {
             scale = 1f; tx = 0f; ty = 0f; dragEnabled = false; invalidate(); return true
         }
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            // A wheel that is itself a button (the preview on the person's screen) keeps being one.
+            if (hasOnClickListeners()) performClick() else select(e.x, e.y)
+            return true
+        }
     })
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        arrival?.cancel(); arrived = 1f
         scale = 1f; tx = 0f; ty = 0f; dragEnabled = false
     }
 
@@ -124,176 +160,185 @@ class AstroChartView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val cx = width / 2f; val cy = height / 2f; val r = min(cx, cy) * 0.95f
+        val cx = width / 2f; val cy = height / 2f; val r = min(cx, cy) * 0.955f
+        val asc = astroData?.cusps?.getOrNull(0) ?: 0.0
+        val angle = { ecliptic: Double -> chartAngle(ecliptic, asc) }
         canvas.save()
         canvas.translate(tx, ty)
         canvas.scale(scale, scale, cx, cy)
 
-        val asc = astroData?.cusps?.getOrNull(0) ?: 0.0
-        canvas.drawCircle(cx, cy, r * R_SIGN_OUT, bgPaint)
-
-        drawZodiacRing(canvas, cx, cy, r, asc)
+        WheelArt.disc(canvas, cx, cy, r * R_SIGN_OUT)
+        WheelArt.zodiacRing(canvas, cx, cy, r * R_SIGN_OUT, r * R_SIGN_IN, angle)
+        WheelArt.degreeScale(canvas, cx, cy, r * R_SIGN_IN, angle)
         drawHouseDivisions(canvas, cx, cy, r, asc)
+        WheelArt.ring(canvas, cx, cy, r * R_HOUSE)
+        WheelArt.ring(canvas, cx, cy, r * R_ASPECT)
         drawAspects(canvas, cx, cy, r, asc)
         drawPlanets(canvas, cx, cy, r, asc)
-
-        circlePnt.strokeWidth = 2f;  canvas.drawCircle(cx, cy, r * R_SIGN_OUT, circlePnt)
-        circlePnt.strokeWidth = 1.5f; canvas.drawCircle(cx, cy, r * R_SIGN_IN,  circlePnt)
-        canvas.drawCircle(cx, cy, r * R_HOUSE,  circlePnt)
-        canvas.drawCircle(cx, cy, r * R_ASPECT, circlePnt)
+        selected?.let { drawSelection(canvas, cx, cy, r, it) }
 
         canvas.restore()
     }
 
-    private fun drawZodiacRing(canvas: Canvas, cx: Float, cy: Float, r: Float, asc: Double) {
-        val outerOval = android.graphics.RectF(cx - r*R_SIGN_OUT, cy - r*R_SIGN_OUT, cx + r*R_SIGN_OUT, cy + r*R_SIGN_OUT)
-        val innerOval = android.graphics.RectF(cx - r*R_SIGN_IN,  cy - r*R_SIGN_IN,  cx + r*R_SIGN_IN,  cy + r*R_SIGN_IN)
-        val midR = r * (R_SIGN_OUT + R_SIGN_IN) / 2f
-        val glyphSize = r * (R_SIGN_OUT - R_SIGN_IN) * 0.50f   // glyph uses ~half the ring band height
-        val sectorFill = mk { style = Paint.Style.FILL }
-
-        for (i in 0 until 12) {
-            val startCanvas = chartAngle(i * 30.0, asc).toFloat()
-
-            // ── Solid element-colour annular sector ─────────────────────────
-            sectorFill.color = elementColor(ZodiacSign.values()[i].id)
-            val path = android.graphics.Path()
-            path.arcTo(outerOval, startCanvas, -30f)       // outer arc CCW
-            path.arcTo(innerOval, startCanvas - 30f, 30f)  // inner arc CW (reverse)
-            path.close()
-            canvas.drawPath(path, sectorFill)
-
-            // Thin dividing line at each cusp
-            spoke(canvas, cx, cy, r * R_SIGN_OUT, r * R_SIGN_IN, chartAngle(i * 30.0, asc), signLinePnt)
-
-            // ── Pure-white custom-path glyph (never an emoji icon) ──────────
-            val (gx, gy) = pt(cx, cy, midR, chartAngle(i * 30.0 + 15.0, asc))
-            canvas.save()
-            canvas.translate(gx, gy)
-            ZodiacGlyphs.draw(canvas, ZodiacSign.values()[i], glyphSize)
-            canvas.restore()
-        }
-    }
-
     private fun drawHouseDivisions(canvas: Canvas, cx: Float, cy: Float, r: Float, asc: Double) {
         val cusps = astroData?.cusps ?: return
-        houseNumPnt.textSize = r * 0.044f
+        // The band that carries the numbers, faintly tinted so they read as a scale of their own
+        canvas.drawCircle(cx, cy, r * (R_HOUSE + R_ASPECT) / 2f, mk {
+            style = Paint.Style.STROKE; strokeWidth = r * (R_HOUSE - R_ASPECT); color = Color.parseColor("#F0EDF8")
+        })
+        houseNumPnt.textSize = r * 0.042f
+        houseNumPnt.typeface = boldFont
         for (i in 0 until 12) {
             val angle = chartAngle(cusps[i], asc)
             // A cusp takes the colour of its sign's element; the four angles stay thicker
-            val pnt = if (i % 3 == 0) axisPnt else housePnt
+            val angular = i % 3 == 0
+            val pnt = if (angular) axisPnt else housePnt
             pnt.color = elementColor(ZodiacSign.fromDegree(cusps[i].mod(360.0)).element)
-            spoke(canvas, cx, cy, r * R_SIGN_IN, r * R_HOUSE, angle, pnt)
+            pnt.alpha = if (angular) 255 else 150
+            WheelArt.spoke(canvas, cx, cy, r * (R_SIGN_IN - 0.004f), r * (if (angular) R_ASPECT else R_HOUSE), angle, pnt)
             val mid = midBetween(cusps[i], cusps[(i + 1) % 12])
             val (hx, hy) = pt(cx, cy, r * R_HNUM, chartAngle(mid, asc))
             canvas.drawText("${i + 1}", hx, hy + houseNumPnt.textSize * 0.36f, houseNumPnt)
         }
     }
 
-    private fun drawAspects(canvas: Canvas, cx: Float, cy: Float, r: Float, asc: Double) {
-        val data = astroData ?: return
-        val prefs: SharedPreferences = context.getSharedPreferences("aspect_settings", Context.MODE_PRIVATE)
+    private class Contact(val a: String, val b: String, val degA: Double, val degB: Double, val angle: Int, val width: Float, val looseness: Float)
 
-        // Build planet list filtered by settings
+    private fun contacts(): List<Contact> {
+        val data = astroData ?: return emptyList()
+        val prefs: SharedPreferences = context.getSharedPreferences("aspect_settings", Context.MODE_PRIVATE)
         val excluded = buildSet<String> {
             if (!prefs.getBoolean("chiron", true)) add("chiron")
             if (!prefs.getBoolean("lilith", true)) add("lilith")
             if (!prefs.getBoolean("rahu",   true)) add("rahu")
         }
-        val basePlanets = Planet.values()
-            .filter { it.key !in excluded }
-            .mapNotNull { p -> data.planets[p.key]?.let { pos -> p.localizedName(context) to pos.absoluteDegree } }
-
-        // Optionally add house cusps
+        val points = Planet.values().filter { it.key !in excluded }
+            .mapNotNull { p -> data.planets[p.key]?.let { p.key to it.absoluteDegree } }.toMutableList()
         val cusps = data.cusps
-        val extraPoints = mutableListOf<Pair<String, Double>>()
-        if (prefs.getBoolean("asc", false) && cusps.size > 0)  extraPoints += "ASC" to cusps[0]
-        if (prefs.getBoolean("dsc", false) && cusps.size > 6)  extraPoints += "DSC" to cusps[6]
-        if (prefs.getBoolean("mc",  false) && cusps.size > 9)  extraPoints += "MC"  to cusps[9]
-        if (prefs.getBoolean("ic",  false) && cusps.size > 3)  extraPoints += "IC"  to cusps[3]
+        for ((key, i) in listOf("asc" to 0, "dsc" to 6, "mc" to 9, "ic" to 3))
+            if (prefs.getBoolean(key, false) && cusps.size > i) points += key to cusps[i]
 
-        val pointList = basePlanets + extraPoints
-        val ar = r * R_ASPECT
-        for (i in pointList.indices) {
-            for (j in i + 1 until pointList.size) {
-                val (_, degA) = pointList[i]; val (_, degB) = pointList[j]
-                val diff = abs(((degA - degB + 360.0) % 360.0).let { if (it > 180.0) 360.0 - it else it })
-                val asp = ASPECTS.firstOrNull { abs(diff - it.angle) <= it.orb } ?: continue
-                val orbFraction = abs(diff - asp.angle) / asp.orb  // 0 = exact, 1 = max orb
-                val alpha = ((1.0 - orbFraction) * 155 + 100).toInt().coerceIn(100, 255)
-                // Exact aspects (orbFraction near 0) are drawn much thicker
-                val dynamicWidth = asp.width * (1.0f + (1.0f - orbFraction.toFloat()) * 1.5f)
-                val p = mk {
-                    color = asp.color; this.alpha = alpha; style = Paint.Style.STROKE
-                    strokeWidth = dynamicWidth
-                }
-                val (ax, ay) = pt(cx, cy, ar, chartAngle(degA, asc))
-                val (bx, by) = pt(cx, cy, ar, chartAngle(degB, asc))
-                canvas.drawLine(ax, ay, bx, by, p)
-
-                // Symbol at midpoint
-                val mx = (ax + bx) / 2f
-                val my = (ay + by) / 2f
-                val symSize = r * 0.058f
-                val bgP = mk { color = Color.WHITE; style = Paint.Style.FILL; this.alpha = 210 }
-                canvas.drawCircle(mx, my, symSize * 0.72f, bgP)
-                val symP = mk {
-                    color = asp.color; this.alpha = alpha
-                    textAlign = Paint.Align.CENTER; textSize = symSize
-                }
-                canvas.drawText(asp.symbol, mx, my + symSize * 0.36f, symP)
+        return buildList {
+            for (i in points.indices) for (j in i + 1 until points.size) {
+                val (a, degA) = points[i]; val (b, degB) = points[j]
+                val apart = angDist(degA, degB)
+                val asp = ASPECTS.firstOrNull { abs(apart - it.angle) <= it.orb } ?: continue
+                add(Contact(a, b, degA, degB, asp.angle, asp.width, (abs(apart - asp.angle) / asp.orb).toFloat()))
             }
+        }.sortedByDescending { it.looseness }                     // the tightest end up on top
+    }
+
+    private fun drawAspects(canvas: Canvas, cx: Float, cy: Float, r: Float, asc: Double) {
+        val grown = ((arrived - 0.45f) / 0.55f).coerceIn(0f, 1f)
+        if (grown <= 0f) return
+        val ar = r * R_ASPECT
+        val unit = r / 330f
+        val line = mk { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val shown = contacts()
+        val chosen = selected
+        val badges = ArrayList<Triple<Float, Float, Contact>>()
+        for (c in shown) {
+            val mine = chosen == null || c.a == chosen || c.b == chosen
+            val (ax, ay) = pt(cx, cy, ar, chartAngle(c.degA, asc))
+            val (bx, by) = pt(cx, cy, ar, chartAngle(c.degB, asc))
+            val tight = 1f - c.looseness
+            line.color = WheelArt.aspectColor(c.angle)
+            // A loose aspect is a hint, an exact one a statement: weight and depth say which is which
+            line.alpha = if (mine) (60 + 185 * tight * tight).toInt() else 14
+            line.strokeWidth = c.width * unit * (0.65f + 1.5f * tight * tight)
+            line.pathEffect = if (c.angle == 150) android.graphics.DashPathEffect(floatArrayOf(7f * unit, 5f * unit), 0f) else null
+            canvas.drawLine(ax, ay, ax + (bx - ax) * grown, ay + (by - ay) * grown, line)
+            // Symbols where they say something: on the tight ones, or on everything the chosen planet touches
+            if (c.angle != 0 && grown >= 1f && mine && (chosen != null || c.looseness < 0.4f))
+                badges += Triple((ax + bx) / 2f, (ay + by) / 2f, c)
+        }
+        for ((x, y, c) in badges) WheelArt.aspectBadge(canvas, x, y, r * 0.030f, c.angle)
+        if (chosen == null) for (c in shown) for (deg in listOf(c.degA, c.degB)) {
+            val (x, y) = pt(cx, cy, ar, chartAngle(deg, asc))
+            canvas.drawCircle(x, y, r * 0.007f, mk { color = WheelArt.INK_SOFT })
         }
     }
 
     private fun drawPlanets(canvas: Canvas, cx: Float, cy: Float, r: Float, asc: Double) {
         val data = astroData ?: return
-        planetPnt.textSize    = r * 0.082f
-        degPnt.textSize       = r * 0.038f
-        retrogradePnt.textSize = r * 0.042f
+        hits.clear()
+        val entries = Planet.values().mapNotNull { p -> data.planets[p.key]?.let { p to it } }
+        val trueAngles = entries.map { chartAngle(it.second.absoluteDegree, asc) }
+        val displayAngles = resolveCollisions(trueAngles)
+        val chosen = selected
+        val related = if (chosen == null) emptySet() else
+            contacts().filter { it.a == chosen || it.b == chosen }.flatMap { listOf(it.a, it.b) }.toSet() + chosen
 
-        data class Entry(val planet: Planet, val trueAngle: Double, val deg: Int, val signId: Int, val retroStatus: String?)
-        val entries = Planet.values().mapNotNull { p ->
-            data.planets[p.key]?.let { pos ->
-                Entry(p, chartAngle(pos.absoluteDegree, asc), pos.degreeInSign, pos.sign,
-                    ChartUtil.retrogradeStatus(p.key, pos.speed))
-            }
+        val pointer = mk { style = Paint.Style.STROKE; strokeWidth = r * 0.0035f; strokeCap = Paint.Cap.ROUND }
+        val halo = mk { style = Paint.Style.STROKE; color = Color.parseColor("#FAF8FD"); strokeJoin = Paint.Join.ROUND; textAlign = Paint.Align.CENTER }
+
+        fun label(text: String, radius: Float, angle: Double, size: Float, color: Int, alpha: Int, font: android.graphics.Typeface?) {
+            val (x, y) = pt(cx, cy, radius, angle)
+            // A white edge around every label, so a cusp running behind it never cuts through a number
+            halo.textSize = size; halo.typeface = font; halo.strokeWidth = size * 0.32f; halo.alpha = alpha
+            textPnt.textSize = size; textPnt.typeface = font; textPnt.color = color; textPnt.alpha = alpha
+            canvas.drawText(text, x, y + size * 0.36f, halo)
+            canvas.drawText(text, x, y + size * 0.36f, textPnt)
         }
 
-        // Resolve collisions so glyphs don't overlap
-        val displayAngles = resolveCollisions(entries.map { it.trueAngle })
+        entries.forEachIndexed { i, (planet, pos) ->
+            // One after another, from the centre outwards
+            val t = ((arrived * 1.5f) - i * 0.5f / entries.size).coerceIn(0f, 1f)
+            if (t <= 0f) return@forEachIndexed
+            val color = elementColor(pos.sign)
+            val alpha = ((if (chosen == null || planet.key in related) 255 else 60) * t).toInt()
+            val display = displayAngles[i]
+            val glyphR = r * (R_PLANET * (0.35f + 0.65f * t))
 
-        val connPaint = mk { color = C_SIGN_LINE; style = Paint.Style.STROKE; strokeWidth = 0.8f; alpha = 140 }
-
-        entries.forEachIndexed { i, entry ->
-            val trueAngle = entry.trueAngle
-            val dispAngle = displayAngles[i]
-            val elemColor = elementColor(entry.signId)
-
-            // ── Planet glyph at R_PLANET ──────────────────────────────────────────
-            val (px, py) = pt(cx, cy, r * R_PLANET, dispAngle)
-            if (angDist(dispAngle, trueAngle) > 2.0) {
-                val (hx, hy) = pt(cx, cy, r * (R_SIGN_IN - 0.04f), trueAngle)
-                canvas.drawLine(px, py, hx, hy, connPaint)
-            }
-            planetPnt.color = elemColor
-            canvas.drawText(entry.planet.glyph, px, py + planetPnt.textSize * 0.36f, planetPnt)
-
-            if (entry.retroStatus != null) {
-                retrogradePnt.color = if (entry.retroStatus == "R") Color.parseColor("#EF5350") else Color.parseColor("#FFA726")
-                val rx = px + planetPnt.textSize * 0.38f
-                val ry = py - planetPnt.textSize * 0.18f
-                canvas.drawText(entry.retroStatus, rx, ry, retrogradePnt)
+            pointer.color = color; pointer.alpha = alpha
+            val (hx, hy) = pt(cx, cy, r * (R_SIGN_IN - 0.036f), trueAngles[i])
+            WheelArt.spoke(canvas, cx, cy, r * R_SIGN_IN, r * (R_SIGN_IN - 0.036f), trueAngles[i], pointer)
+            if (t >= 1f) {
+                val (ex, ey) = pt(cx, cy, r * (R_PLANET + 0.052f), display)
+                canvas.drawLine(hx, hy, ex, ey, pointer)
             }
 
-            // ── Degree in dedicated R_DEG ring (same display angle as glyph) ──────
-            val (dx, dy) = pt(cx, cy, r * R_DEG, dispAngle)
-            degPnt.color = elemColor
-            canvas.drawText("${entry.deg}°", dx, dy + degPnt.textSize * 0.36f, degPnt)
-
-            // Tick on zodiac ring inner edge at TRUE ecliptic position
-            spoke(canvas, cx, cy, r * R_SIGN_IN, r * (R_SIGN_IN - 0.04f), trueAngle, tickPnt)
+            val (px, py) = pt(cx, cy, glyphR, display)
+            if (planet.key == chosen) canvas.drawCircle(px, py, r * 0.058f, mk { this.color = color; this.alpha = 38 })
+            label(planet.glyph, glyphR, display, r * 0.088f, color, alpha, null)
+            if (t >= 1f) {
+                val inSign = pos.absoluteDegree.mod(30.0)
+                label("${inSign.toInt()}°", r * R_DEG, display, r * 0.044f, color, alpha, boldFont)
+                label("%02d′".format(((inSign % 1.0) * 60).toInt()), r * R_MIN, display, r * 0.032f, WheelArt.INK_SOFT, alpha, null)
+                ChartUtil.retrogradeStatus(planet.key, pos.speed)?.let { status ->
+                    textPnt.typeface = boldFont; textPnt.textSize = r * 0.034f
+                    textPnt.color = if (status == "R") RETROGRADE else STATIONARY; textPnt.alpha = alpha
+                    // On the outer side of the glyph: the degrees run inwards from it
+                    val outward = if (cos(Math.toRadians(display)) < -0.5) -1f else 1f
+                    canvas.drawText(status, px + r * 0.052f * outward, py - r * 0.022f, textPnt)
+                }
+            }
+            hits += Hit(planet.key, px, py)
         }
+    }
+
+    /** The chosen planet in words, in the middle of the wheel where its aspects cross. */
+    private fun drawSelection(canvas: Canvas, cx: Float, cy: Float, r: Float, key: String) {
+        val planet = Planet.values().firstOrNull { it.key == key } ?: return
+        val pos = astroData?.planets?.get(key) ?: return
+        val sign = ZodiacSign.fromId(pos.sign)
+        val name = planet.localizedName(context)
+        val where = sign.localizedName(context) + " " + position(pos.absoluteDegree)
+        val house = context.getString(R.string.wheel_house, pos.house)
+
+        val title = mk { textAlign = Paint.Align.CENTER; textSize = r * 0.066f; typeface = boldFont; color = elementColor(pos.sign) }
+        val body = mk { textAlign = Paint.Align.CENTER; textSize = r * 0.050f; color = WheelArt.INK }
+        val badge = r * 0.030f
+        val w = maxOf(title.measureText(name), body.measureText(where) + badge * 2.6f, body.measureText(house)) + r * 0.11f
+        val h = r * 0.27f
+        val box = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+        canvas.drawRoundRect(box, r * 0.035f, r * 0.035f, mk { color = Color.WHITE; alpha = 240 })
+        canvas.drawRoundRect(box, r * 0.035f, r * 0.035f, mk { style = Paint.Style.STROKE; strokeWidth = r * 0.004f; color = WheelArt.LINE })
+        canvas.drawText(name, cx, cy - r * 0.045f, title)
+        canvas.drawText(where, cx + badge * 1.3f, cy + r * 0.030f, body)
+        ZodiacGlyphs.drawBadge(canvas, sign, cx - body.measureText(where) / 2f, cy + r * 0.013f, badge)
+        body.color = WheelArt.INK_SOFT
+        canvas.drawText(house, cx, cy + r * 0.098f, body)
     }
 
     /**
@@ -302,7 +347,7 @@ class AstroChartView @JvmOverloads constructor(
      * too close, spreads them evenly around their centroid, then re-centres.
      * Handles any number of planets in the same sign correctly.
      */
-    private fun resolveCollisions(angles: List<Double>, minSep: Double = 9.0): List<Double> {
+    private fun resolveCollisions(angles: List<Double>, minSep: Double = 9.5): List<Double> {
         val n = angles.size
         if (n <= 1) return angles
 
@@ -346,7 +391,7 @@ class AstroChartView @JvmOverloads constructor(
 
     /** Map a sign ID (1–12) to its element colour. */
     private fun elementColor(signId: Int): Int {
-        val element = try { ZodiacSign.fromId(signId).element } catch (_: Exception) { return C_PLANET }
+        val element = try { ZodiacSign.fromId(signId).element } catch (_: Exception) { return WheelArt.INK }
         return elementColor(element)
     }
 
@@ -372,15 +417,14 @@ class AstroChartView @JvmOverloads constructor(
         return cx + r * cos(a).toFloat() to cy + r * sin(a).toFloat()
     }
 
-    private fun spoke(canvas: Canvas, cx: Float, cy: Float, r1: Float, r2: Float, deg: Double, paint: Paint) {
-        val a = Math.toRadians(deg)
-        val c = cos(a).toFloat(); val s = sin(a).toFloat()
-        canvas.drawLine(cx + r1 * c, cy + r1 * s, cx + r2 * c, cy + r2 * s, paint)
-    }
-
     private fun midBetween(a: Double, b: Double): Double {
         val d = ((b - a) % 360.0 + 360.0) % 360.0
         return (a + d / 2.0) % 360.0
+    }
+
+    private companion object {
+        val RETROGRADE = Color.parseColor("#D8404A")
+        val STATIONARY = Color.parseColor("#E08A1E")
     }
 }
 

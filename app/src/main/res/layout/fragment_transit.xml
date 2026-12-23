@@ -44,6 +44,7 @@
 
                     <Spinner
                         android:id="@+id/spinnerNatal"
+                        android:saveEnabled="false"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:background="@color/surface_variant"
@@ -147,11 +148,17 @@
 
             </LinearLayout>
 
-            <!-- Chart — full width, no card padding -->
+            <!-- Chart — full width, no card padding. One of the three is visible (see TransitMode). -->
+            <eu.kastroguru.astrodiary.ui.chart.TransitWheelView
+                android:id="@+id/transitWheel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
             <eu.kastroguru.astrodiary.ui.chart.AspectsChartView
                 android:id="@+id/aspectsChart"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
 
             <!-- Primary-directions biwheel (separate chart; shown only in PD mode) -->
             <eu.kastroguru.astrodiary.ui.chart.PrimaryDirectionsWheelView

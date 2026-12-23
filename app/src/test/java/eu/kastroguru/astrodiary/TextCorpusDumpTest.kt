@@ -1,5 +1,11 @@
 package eu.kastroguru.astrodiary
 
+import eu.kastroguru.astrodiary.domain.humandesign.HdArrowTexts
+import eu.kastroguru.astrodiary.domain.humandesign.HdGiftTexts
+import eu.kastroguru.astrodiary.domain.humandesign.HdPathTexts
+import eu.kastroguru.astrodiary.domain.humandesign.HdStories
+import eu.kastroguru.astrodiary.domain.humandesign.HdTypeGuide
+import eu.kastroguru.astrodiary.domain.humandesign.HdWoundTexts
 import eu.kastroguru.astrodiary.domain.humandesign.HdConnectionTexts
 import eu.kastroguru.astrodiary.domain.humandesign.HdDescriptions
 import eu.kastroguru.astrodiary.domain.humandesign.HdGateTransitTexts
@@ -44,6 +50,12 @@ class TextCorpusDumpTest {
     private val sources: List<Pair<String, Any>> = listOf(
         "HdDescriptions" to HdDescriptions,
         "HdVariableTexts" to HdVariableTexts,
+        "HdArrowTexts" to HdArrowTexts,
+        "HdGiftTexts" to HdGiftTexts,
+        "HdPathTexts" to HdPathTexts,
+        "HdStories" to HdStories,
+        "HdTypeGuide" to HdTypeGuide,
+        "HdWoundTexts" to HdWoundTexts,
         "HdConnectionTexts" to HdConnectionTexts,
         "HdOpenCenterTexts" to HdOpenCenterTexts,
         "HdParentingTexts" to HdParentingTexts,

@@ -24,8 +24,13 @@ class AstroCalculator @Inject constructor(
     // Swiss Ephemeris file-based calculation (accurate, covers 1200–2400 CE).
     // Ephemeris files bundled in assets/ephe/ are extracted to filesDir/ephe/ on first launch.
     // Falls back to Moshier (built-in) for dates outside the bundled file range.
-    // Chiron is now accurate from the sepl files; Keplerian fallback retained only for
-    // dates outside 1200–2400 where even Moshier doesn't have Chiron data.
+    // Chiron lives in the asteroid files (seas_*.se1). Until 1.7 those were not bundled and every
+    // Chiron silently came from the Keplerian fallback — up to 7.7° out, see ChironRepair. The
+    // fallback remains only for dates outside 1200–2400.
+    //
+    // The Java port keeps its working state in the instance, so it is NOT thread-safe, and this
+    // singleton is called from several screens at once: every method that touches it is
+    // @Synchronized. A long scan takes the lock per call, so it never holds up the screen.
     private val swe = SwissEph()
 
     init {
@@ -37,6 +42,13 @@ class AstroCalculator @Inject constructor(
             Log.e(TAG, "Ephemeris init failed, falling back to Moshier: ${e.message}")
         }
     }
+
+    /**
+     * An ephemeris of the caller's own over the same files, for long searches that would otherwise
+     * disturb the shared one. The library also shares static state between instances, so every call
+     * on it must hold this calculator's monitor.
+     */
+    fun openEphemeris(): SwissEph = SwissEph().apply { swe_set_ephe_path(File(context.filesDir, "ephe").absolutePath) }
 
     private val PLANET_IDS = listOf(
         "sun"     to SweConst.SE_SUN,
@@ -54,6 +66,7 @@ class AstroCalculator @Inject constructor(
         "lilith"  to SweConst.SE_MEAN_APOG
     )
 
+    @Synchronized
     fun calculate(
         year: Int, month: Int, day: Int,
         hourUtc: Double,
@@ -115,6 +128,7 @@ class AstroCalculator @Inject constructor(
      * Uses the chart's UTC birth moment. House system is irrelevant here — ARMC depends only on
      * sidereal time + longitude — so Placidus is used arbitrarily.
      */
+    @Synchronized
     fun computeEquatorial(
         yearUtc: Int, monthUtc: Int, dayUtc: Int, hourUtc: Int, minutesUtc: Int,
         latitude: Double, longitude: Double,
@@ -166,6 +180,7 @@ class AstroCalculator @Inject constructor(
      *
      * Faithful to Morinus's calcTrueSolarArc (forward direction; useregressive=False, the default).
      */
+    @Synchronized
     fun trueSolarArcYears(birthJd: Double, arcDeg: Double): Double {
         if (arcDeg <= 0.0) return 0.0
         val xx = DoubleArray(6)
@@ -191,6 +206,7 @@ class AstroCalculator @Inject constructor(
     }
 
     /** The Sun's right ascension (degrees) at a Julian day (file Swiss Eph, Moshier fallback). */
+    @Synchronized
     private fun sunRa(jd: Double): Double {
         val xx = DoubleArray(6); val err = StringBuffer()
         val rc = swe.swe_calc_ut(jd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_EQUATORIAL, xx, err)
@@ -244,9 +260,12 @@ class AstroCalculator @Inject constructor(
         val dir = File(context.filesDir, "ephe")
         dir.mkdirs()
         val prefs = context.getSharedPreferences("ephe_prefs", Context.MODE_PRIVATE)
-        val currentVersion = 1  // bump here when adding new .se1 files to assets/ephe/
+        val currentVersion = 2  // bump here when adding new .se1 files to assets/ephe/
         if (prefs.getInt("ephe_version", 0) < currentVersion) {
-            val files = listOf("sepl_12.se1", "sepl_18.se1", "semo_12.se1", "semo_18.se1")
+            val files = listOf(
+                "sepl_12.se1", "sepl_18.se1", "semo_12.se1", "semo_18.se1", "seas_12.se1", "seas_18.se1",
+            )
+            var allCopied = true
             for (name in files) {
                 try {
                     context.assets.open("ephe/$name").use { inp ->
@@ -254,10 +273,11 @@ class AstroCalculator @Inject constructor(
                     }
                     Log.d(TAG, "Extracted $name")
                 } catch (e: Exception) {
+                    allCopied = false            // try again on the next start
                     Log.e(TAG, "Failed to extract $name: ${e.message}")
                 }
             }
-            prefs.edit { putInt("ephe_version", currentVersion) }
+            if (allCopied) prefs.edit { putInt("ephe_version", currentVersion) }
         }
         return dir.absolutePath
     }
@@ -345,6 +365,7 @@ class AstroCalculator @Inject constructor(
      * chart. Used to scan a transit across time (see [TransitTimeline]); returns null if the body
      * cannot be computed even from the built-in Moshier ephemeris.
      */
+    @Synchronized
     fun longitudeAt(key: String, jd: Double): Double? {
         val id = PLANET_IDS.firstOrNull { it.first == key }?.second ?: return null
         val xx = DoubleArray(6)
@@ -383,6 +404,7 @@ class AstroCalculator @Inject constructor(
     }
 
     /** Recalculates house cusps for an already-stored chart under a different house system. */
+    @Synchronized
     fun recalculateCusps(
         yearUtc: Int, monthUtc: Int, dayUtc: Int,
         hourUtc: Int, minutesUtc: Int,

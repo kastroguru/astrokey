@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.kastroguru.astrodiary.BuildConfig
+import eu.kastroguru.astrodiary.data.ChironRepair
 import eu.kastroguru.astrodiary.data.EventImageStore
 import eu.kastroguru.astrodiary.data.db.AppDatabase
 import eu.kastroguru.astrodiary.data.db.dao.BirthDataDao
@@ -29,6 +30,7 @@ class BackupRepository @Inject constructor(
     private val chartDao: BirthDataDao,
     private val eventDao: HistoryEventDao,
     private val imageStore: EventImageStore,
+    private val chironRepair: ChironRepair,
 ) {
     class ExportResult(val charts: Int, val events: Int, val photos: Int)
 
@@ -106,6 +108,8 @@ class BackupRepository @Inject constructor(
             savedPhotos.values.forEach(imageStore::delete)
             throw e
         }
+        // The data is in; a failed correction must not be reported as a failed import.
+        runCatching { chironRepair.run() }
         ImportResult(plan.newCharts.size, plan.newEvents.size, plan.skippedCharts, plan.skippedEvents)
     }
 

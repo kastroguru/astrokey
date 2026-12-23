@@ -61,7 +61,8 @@ enum class TransitStep(val labelRes: Int, val millis: Long) {
     YEAR  (R.string.step_year,  365*24*60*60_000L)
 }
 
-enum class TransitMode { TRANSITS, PRIMARY_DIRECTIONS }
+/** What the transit screen draws, in the order of its dropdown. The first two show the same data. */
+enum class TransitMode { TRANSIT_WHEEL, TRANSIT_STRIP, PRIMARY_DIRECTIONS }
 
 data class TransitUiState(
     val natalData: BirthDataEntity? = null,
@@ -76,7 +77,7 @@ data class TransitUiState(
     val selectedStep: TransitStep = TransitStep.DAY,
     val isLive: Boolean = true,   // true = follow real time; false = manual navigation
     // ── Primary-directions mode ──
-    val mode: TransitMode = TransitMode.TRANSITS,
+    val mode: TransitMode = TransitMode.TRANSIT_WHEEL,
     val pdAscendant: Double = 0.0,
     val pdNatalLongitudes: Map<String, Double> = emptyMap(),
     val pdDirected: List<PrimaryDirectionsCalculator.DirectedPosition> = emptyList(),
@@ -99,12 +100,11 @@ class TransitViewModel @Inject constructor(
     private val _state = MutableStateFlow(TransitUiState())
     val state: StateFlow<TransitUiState> = _state.asStateFlow()
 
-    // The transit date/time being displayed (UTC)
     var transitMs: Long = System.currentTimeMillis()
         private set
-    private val dateFmt = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
+    // Shown and picked on the phone's own clock: it used to be UTC without a word about it, so
+    // "now" in Sofia read two or three hours early.
+    private val dateFmt = SimpleDateFormat("d MMMM yyyy, HH:mm", Locale.getDefault())
 
     private var refreshJob: Job? = null
     private val pdCalc = PrimaryDirectionsCalculator()
@@ -143,7 +143,10 @@ class TransitViewModel @Inject constructor(
                         _state.value = _state.value.copy(natalData = wanted)
                         calculate()
                     }
-                    if (wanted.id != id) selectedChartStore.select(wanted.id)
+                    // Only an empty selection is filled in. An id missing from the list may be a chart
+                    // saved a moment ago that Room has not delivered yet; storing the fallback would
+                    // undo that choice for every screen.
+                    if (id == null) selectedChartStore.select(wanted.id)
                 }
         }
     }
@@ -183,9 +186,9 @@ class TransitViewModel @Inject constructor(
         calculate()
     }
 
-    /** Set an explicit UTC date/time for the transit calculation. */
+    /** Set an explicit date and time, on the phone's clock. */
     fun setTransitDateTime(year: Int, month: Int, day: Int, hour: Int, minute: Int) {
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        val cal = Calendar.getInstance().apply {
             set(year, month - 1, day, hour, minute, 0)
             set(Calendar.MILLISECOND, 0)
         }
@@ -325,8 +328,8 @@ class TransitViewModel @Inject constructor(
 
     fun startLiveRefresh() {
         // A date picked by hand is not recalculated by the loop below, yet the house system may have
-        // changed in Settings meanwhile — and the strip's houses follow it.
-        if (!_state.value.isLive && _state.value.mode == TransitMode.TRANSITS) calculate()
+        // changed in Settings meanwhile — and the houses follow it.
+        if (!_state.value.isLive && _state.value.mode != TransitMode.PRIMARY_DIRECTIONS) calculate()
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             while (isActive) {
@@ -373,7 +376,8 @@ class TransitViewModel @Inject constructor(
                     if (orb <= maxOrb) {
                         result += TransitAspect(tPlanet.key, nKey, aspectName,
                             Math.round(orb * 10.0) / 10.0,
-                            diff < aspectDeg, aspectDeg)
+                            TransitTimeline.isApplying(tPos.absoluteDegree, tPos.speed, nDeg, aspectDeg),
+                            aspectDeg)
                     }
                 }
             }

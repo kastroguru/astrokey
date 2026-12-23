@@ -4,7 +4,7 @@
     <item
         android:id="@+id/birthDataListFragment"
         android:icon="@drawable/ic_natal"
-        android:title="@string/birth_data" />
+        android:title="@string/birth_data_tab" />
 
     <item
         android:id="@+id/eventListFragment"

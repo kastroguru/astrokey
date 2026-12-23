@@ -12,3 +12,4 @@ local.properties
 /app/bin
 bin/
 keystore.properties
+tools/interpretations/kotlin_texts.csv

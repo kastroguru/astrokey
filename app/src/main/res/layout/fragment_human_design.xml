@@ -1,10 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
     android:background="@color/background_dark">
+
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabs"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@color/surface_dark"
+        android:visibility="gone"
+        app:tabMode="scrollable"
+        app:tabGravity="start"
+        app:tabInlineLabel="true"
+        app:tabMinWidth="0dp"
+        app:tabPaddingStart="14dp"
+        app:tabPaddingEnd="14dp"
+        app:tabIndicatorColor="@color/hd_design"
+        app:tabSelectedTextColor="@color/hd_design"
+        app:tabTextAppearance="@style/HdTabText"
+        app:tabTextColor="@color/text_secondary"
+        app:tabRippleColor="@color/surface_highlight" />
+
+<androidx.core.widget.NestedScrollView
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -40,6 +65,7 @@
 
                 <Spinner
                     android:id="@+id/spinnerChart"
+                    android:saveEnabled="false"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:background="@color/surface_variant"
@@ -72,6 +98,12 @@
             android:textColor="@color/text_secondary"
             android:text="@string/hd_no_charts"
             android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/chartGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
         <!-- Bodygraph -->
         <eu.kastroguru.astrodiary.ui.humandesign.BodygraphView
@@ -112,28 +144,13 @@
                     android:layout_marginTop="2dp"
                     android:layout_marginBottom="10dp" />
 
-                <TextView
-                    android:id="@+id/tvAuthority"
+                <LinearLayout
+                    android:id="@+id/summaryRows"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textColor="@color/text_primary"
-                    android:textSize="14sp"
-                    android:layout_marginBottom="3dp" />
-
-                <TextView
-                    android:id="@+id/tvProfile"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/text_primary"
-                    android:textSize="14sp"
-                    android:layout_marginBottom="3dp" />
-
-                <TextView
-                    android:id="@+id/tvDefinition"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/text_primary"
-                    android:textSize="14sp" />
+                    android:divider="@drawable/divider_thin"
+                    android:orientation="vertical"
+                    android:showDividers="beginning|middle" />
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -167,7 +184,7 @@
                         android:layout_weight="1"
                         android:gravity="start"
                         android:text="@string/hd_design"
-                        android:textColor="#1144CC"
+                        android:textColor="@color/hd_design"
                         android:textSize="12sp"
                         android:textAllCaps="true"
                         android:textStyle="bold" />
@@ -186,7 +203,7 @@
                         android:layout_weight="1"
                         android:gravity="end"
                         android:text="@string/hd_personality"
-                        android:textColor="#C09500"
+                        android:textColor="@color/hd_personality"
                         android:textSize="12sp"
                         android:textAllCaps="true"
                         android:textStyle="bold" />
@@ -208,6 +225,14 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        </LinearLayout>
+
+        <eu.kastroguru.astrodiary.ui.humandesign.HdPathView
+            android:id="@+id/pathView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
         <!-- Descriptions injected programmatically -->
         <LinearLayout
             android:id="@+id/descriptionsContainer"
@@ -218,3 +243,4 @@
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>
+</LinearLayout>

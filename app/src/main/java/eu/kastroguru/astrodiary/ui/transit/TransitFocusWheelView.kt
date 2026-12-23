@@ -7,10 +7,10 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
-import eu.kastroguru.astrodiary.domain.model.Element
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import kotlin.math.*
+import eu.kastroguru.astrodiary.ui.chart.WheelArt
 import eu.kastroguru.astrodiary.ui.chart.ZodiacGlyphs
 import eu.kastroguru.astrodiary.ui.chart.wheelHeight
 
@@ -107,14 +107,8 @@ class TransitFocusWheelView @JvmOverloads constructor(
 
     private fun mk(b: Paint.() -> Unit) = Paint(Paint.ANTI_ALIAS_FLAG).apply(b)
 
-    private fun elemColorForSign(signId: Int): Int {
-        return when (ZodiacSign.fromId(signId.coerceIn(1, 12)).element) {
-            Element.FIRE  -> Color.parseColor("#CC3300")
-            Element.EARTH -> Color.parseColor("#2A1506")
-            Element.WATER -> Color.parseColor("#1144CC")
-            Element.AIR   -> Color.parseColor("#C09500")
-        }
-    }
+    private fun elemColorForSign(signId: Int): Int =
+        ZodiacGlyphs.elementColor(ZodiacSign.fromId(signId.coerceIn(1, 12)).element)
 
     // ── Geometry helpers (exact copy from AstroChartView) ─────────────────────
     private fun chartAngle(ecliptic: Double, asc: Double): Double {
@@ -193,8 +187,9 @@ class TransitFocusWheelView @JvmOverloads constructor(
         canvas.translate(tx, ty)
         canvas.scale(scale, scale, cx, cy)
 
-        canvas.drawCircle(cx, cy, R * R_SIGN_OUT, mk { color = C_BG; style = Paint.Style.FILL })
-        drawZodiacRing(canvas, cx, cy, R, asc)
+        WheelArt.disc(canvas, cx, cy, R * R_SIGN_OUT)
+        WheelArt.zodiacRing(canvas, cx, cy, R * R_SIGN_OUT, R * R_SIGN_IN) { chartAngle(it, asc) }
+        WheelArt.degreeScale(canvas, cx, cy, R * R_SIGN_IN) { chartAngle(it, asc) }
         drawHouseDivisions(canvas, cx, cy, R, asc)
 
         // Dashed secondary aspects drawn first (behind primary lines)
@@ -209,37 +204,10 @@ class TransitFocusWheelView @JvmOverloads constructor(
         drawPlanets(canvas, cx, cy, R, asc)
         drawRulerCircles(canvas, cx, cy, R, asc)
 
-        // Circle borders (identical to AstroChartView)
-        val cp = mk { style = Paint.Style.STROKE; color = C_CIRCLE }
-        cp.strokeWidth = 2.0f; canvas.drawCircle(cx, cy, R * R_SIGN_OUT, cp)
-        cp.strokeWidth = 1.5f
-        canvas.drawCircle(cx, cy, R * R_SIGN_IN,  cp)
-        canvas.drawCircle(cx, cy, R * R_HOUSE,    cp)
-        canvas.drawCircle(cx, cy, R * R_ASPECT,   cp)
+        WheelArt.ring(canvas, cx, cy, R * R_HOUSE)
+        WheelArt.ring(canvas, cx, cy, R * R_ASPECT)
 
         canvas.restore()
-    }
-
-    // ── Zodiac ring (annular Path sectors + custom-path glyphs) ──────────────
-    private fun drawZodiacRing(canvas: Canvas, cx: Float, cy: Float, R: Float, asc: Double) {
-        val outerOval = RectF(cx-R*R_SIGN_OUT, cy-R*R_SIGN_OUT, cx+R*R_SIGN_OUT, cy+R*R_SIGN_OUT)
-        val innerOval = RectF(cx-R*R_SIGN_IN,  cy-R*R_SIGN_IN,  cx+R*R_SIGN_IN,  cy+R*R_SIGN_IN)
-        val midR    = R * (R_SIGN_OUT + R_SIGN_IN) / 2f
-        val glyphS  = R * (R_SIGN_OUT - R_SIGN_IN) * 0.50f
-        val fill    = mk { style = Paint.Style.FILL }
-        val linePnt = mk { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = C_SIGN_LINE }
-        for (i in 0 until 12) {
-            val startA = chartAngle(i * 30.0, asc).toFloat()
-            fill.color = elemColorForSign(i + 1)
-            val path = Path()
-            path.arcTo(outerOval, startA, -30f); path.arcTo(innerOval, startA - 30f, 30f); path.close()
-            canvas.drawPath(path, fill)
-            spoke(canvas, cx, cy, R*R_SIGN_OUT, R*R_SIGN_IN, chartAngle(i*30.0, asc), linePnt)
-            val (gx, gy) = pt(cx, cy, midR, chartAngle(i*30.0 + 15.0, asc))
-            canvas.save(); canvas.translate(gx, gy)
-            ZodiacGlyphs.draw(canvas, ZodiacSign.fromId(i + 1), glyphS)
-            canvas.restore()
-        }
     }
 
     // ── House divisions ───────────────────────────────────────────────────────

@@ -113,4 +113,54 @@ class TransitTimelineTest {
         assertNull(passage.enterMs)
         assertNull(passage.exitMs)
     }
+
+    @Test
+    fun everySpellInOrbHasItsOwnFirstAndLastDay() {
+        val lon = { jd: Double ->
+            val t = jd - nowJd
+            100.0 + 0.01 * t - 4.0 * sin(2 * PI * t / 200.0)
+        }
+        val passage = TransitTimeline.passage(
+            transitKey = "uranus", natalLongitude = 100.0, aspectDeg = 0, orb = 2.0, nowJd = nowJd,
+            longitudeAt = lon,
+        )!!
+        assertTrue("a loop wider than the orb leaves it in between", passage.stretches.size >= 3)
+        assertEquals("one spell holds the present", 1, passage.stretches.count { it.isCurrent })
+        for (s in passage.stretches) {
+            for (edge in listOf(s.enterMs!!, s.exitMs!!)) {
+                val jd = edge / day + 2440587.5
+                assertEquals("an edge sits exactly on the orb", 2.0, kotlin.math.abs(lon(jd) - 100.0), 0.01)
+            }
+            assertTrue(s.exactMs.all { it > s.enterMs!! && it < s.exitMs!! })
+        }
+        assertEquals(passage.exactMs, passage.stretches.flatMap { it.exactMs })
+        val current = passage.stretches.single { it.isCurrent }
+        assertEquals(current.enterMs, passage.enterMs)
+        assertEquals(current.exitMs, passage.exitMs)
+    }
+
+    @Test
+    fun looksPastTheWindowForTheDayALongAspectEnds() {
+        // 0.0015°/day: in orb for 1,333 days either side, more than Pluto's 900-day window.
+        val passage = TransitTimeline.passage(
+            transitKey = "pluto", natalLongitude = 100.0, aspectDeg = 0, orb = 2.0, nowJd = nowJd,
+            longitudeAt = { jd -> 100.0 + 0.0015 * (jd - nowJd) }
+        )!!
+        assertEquals(-1333.3, daysFromNow(passage.enterMs!!), 1.0)
+        assertEquals(1333.3, daysFromNow(passage.exitMs!!), 1.0)
+    }
+
+    @Test
+    fun applyingFollowsTheDirectionOfMotion() {
+        fun applying(lon: Double, speed: Double, natal: Double, aspect: Int) =
+            TransitTimeline.isApplying(lon, speed, natal, aspect)
+        assertTrue("direct, not there yet", applying(99.0, 1.0, 100.0, 0))
+        assertTrue("direct, already past", !applying(101.0, 1.0, 100.0, 0))
+        assertTrue("retrograde, coming back to it", applying(101.0, -0.1, 100.0, 0))
+        assertTrue("retrograde, moving away", !applying(99.0, -0.1, 100.0, 0))
+        assertTrue("across 0° Aries", applying(359.5, 1.0, 0.5, 0))
+        assertTrue("the far side of a square", applying(9.0, 1.0, 100.0, 90))
+        assertTrue("the near side of a square", !applying(191.0, 1.0, 100.0, 90))
+        assertTrue("opposition", applying(279.0, 1.0, 100.0, 180))
+    }
 }

@@ -90,11 +90,14 @@ class EventViewModel @Inject constructor(
     private fun followSelectedChart() {
         viewModelScope.launch {
             selectedChartStore.selectedId.collect { id ->
-                if (id == null || showAllPersonsOverride) return@collect
+                if (showAllPersonsOverride) return@collect
                 if (_filter.value.personId != id) applyPersonFilter(id)
             }
         }
     }
+
+    /** The app-wide person, offered as the default owner of a new event. */
+    val chosenPersonId: Long? get() = selectedChartStore.selectedId.value
 
     private fun watchPersons() {
         viewModelScope.launch {

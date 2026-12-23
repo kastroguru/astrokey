@@ -25,10 +25,10 @@ object ZodiacGlyphs {
         Element.AIR   -> AIR
     }
 
-    private val FIRE  = Color.parseColor("#CC3300")  // brick red
-    private val EARTH = Color.parseColor("#2A1506")  // very dark brown, near black
-    private val WATER = Color.parseColor("#1144CC")  // medium blue
-    private val AIR   = Color.parseColor("#C09500")  // gold
+    private val FIRE  = Color.parseColor("#D1452E")  // brick red
+    private val EARTH = Color.parseColor("#5E3E26")  // walnut brown
+    private val WATER = Color.parseColor("#2B5FC4")  // deep blue
+    private val AIR   = Color.parseColor("#C4932A")  // gold
 
     /** Glyph half-size as a share of the badge radius — the widest glyphs still stay on the disc. */
     private const val GLYPH_IN_BADGE = 0.92f
@@ -48,7 +48,7 @@ object ZodiacGlyphs {
     }
 
     fun draw(canvas: Canvas, sign: ZodiacSign, s: Float, color: Int = Color.WHITE) {
-        val sw = maxOf(3f, s * 0.17f)
+        val sw = maxOf(2f, s * 0.15f)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color; style = Paint.Style.STROKE; strokeWidth = sw
             strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
@@ -92,20 +92,22 @@ object ZodiacGlyphs {
             }
             // ── Leo ♌ ──
             ZodiacSign.LEO -> {
-                val cr = s * 0.22f
-                canvas.drawCircle(-s * 0.06f, s * 0.22f, cr, p)
-                path.moveTo(-s * 0.06f + cr, s * 0.22f)
-                path.cubicTo(s * 0.52f, -s * 0.62f, s * 0.66f, s * 0.15f, s * 0.44f, s * 0.5f)
+                canvas.drawCircle(-s * 0.33f, s * 0.14f, s * 0.17f, p)
+                path.moveTo(-s * 0.20f, s * 0.03f)
+                path.cubicTo(-s * 0.52f, -s * 0.36f, -s * 0.26f, -s * 0.58f, s * 0.04f, -s * 0.58f)
+                path.cubicTo(s * 0.44f, -s * 0.58f, s * 0.44f, -s * 0.22f, s * 0.26f, s * 0.10f)
+                path.cubicTo(s * 0.10f, s * 0.38f, s * 0.18f, s * 0.55f, s * 0.34f, s * 0.54f)
+                path.cubicTo(s * 0.45f, s * 0.53f, s * 0.51f, s * 0.45f, s * 0.52f, s * 0.36f)
             }
             // ── Virgo ♍ ──
             ZodiacSign.VIRGO -> {
-                val yT = -s * 0.28f; val yM = -s * 0.7f
-                val x1 = -s * 0.42f; val x2 = 0f; val x3 = s * 0.42f
-                canvas.drawLine(x1, yT, x1, s * 0.12f, p)
-                path.moveTo(x1, yT); path.cubicTo(x1, yM, x2, yM, x2, yT); path.lineTo(x2, s * 0.12f)
-                path.moveTo(x2, yT); path.cubicTo(x2, yM, x3, yM, x3, yT); path.lineTo(x3, s * 0.4f)
-                path.cubicTo(x3 - s * 0.12f, s * 0.56f, x3 + s * 0.35f, s * 0.56f, x3 + s * 0.35f, s * 0.3f)
-                path.cubicTo(x3 + s * 0.35f, s * 0.1f, x3, s * 0.1f, x3, s * 0.12f)
+                stems(path, s)
+                // the last stem runs on down, and a loop crosses back over it
+                path.lineTo(s * 0.20f, s * 0.30f)
+                path.cubicTo(s * 0.20f, s * 0.46f, s * 0.30f, s * 0.56f, s * 0.48f, s * 0.58f)
+                path.moveTo(s * 0.20f, -s * 0.16f)
+                path.cubicTo(s * 0.34f, -s * 0.40f, s * 0.62f, -s * 0.28f, s * 0.56f, s * 0.02f)
+                path.cubicTo(s * 0.50f, s * 0.28f, s * 0.24f, s * 0.46f, s * 0.02f, s * 0.58f)
             }
             // ── Libra ♎ ──
             ZodiacSign.LIBRA -> {
@@ -117,16 +119,13 @@ object ZodiacGlyphs {
             }
             // ── Scorpio ♏ ──
             ZodiacSign.SCORPIO -> {
-                val yT = -s * 0.28f; val yM = -s * 0.7f; val yB = s * 0.1f
-                val x1 = -s * 0.42f; val x2 = 0f; val x3 = s * 0.42f
-                canvas.drawLine(x1, yT, x1, yB, p)
-                path.moveTo(x1, yT); path.cubicTo(x1, yM, x2, yM, x2, yT); path.lineTo(x2, yB)
-                path.moveTo(x2, yT); path.cubicTo(x2, yM, x3, yM, x3, yT); path.lineTo(x3, s * 0.35f)
-                val ae = x3 + s * 0.42f
-                path.lineTo(ae, s * 0.35f)
-                path.moveTo(ae - s * 0.2f, s * 0.18f)
-                path.lineTo(ae, s * 0.35f)
-                path.lineTo(ae - s * 0.2f, s * 0.52f)
+                stems(path, s)
+                // the last stem turns up into the sting
+                path.lineTo(s * 0.20f, s * 0.26f)
+                path.cubicTo(s * 0.20f, s * 0.50f, s * 0.46f, s * 0.52f, s * 0.60f, s * 0.26f)
+                path.moveTo(s * 0.38f, s * 0.24f)
+                path.lineTo(s * 0.62f, s * 0.20f)
+                path.lineTo(s * 0.68f, s * 0.44f)
             }
             // ── Sagittarius ♐ ──
             ZodiacSign.SAGITTARIUS -> {
@@ -137,12 +136,12 @@ object ZodiacGlyphs {
             }
             // ── Capricorn ♑ ──
             ZodiacSign.CAPRICORN -> {
-                val yT = -s * 0.28f; val yM = -s * 0.7f
-                val x2 = 0f; val x3 = s * 0.42f; val x1 = -s * 0.42f
-                path.moveTo(x1, yT); path.cubicTo(x1, yM, x2, yM, x2, yT); path.lineTo(x2, s * 0.12f)
-                path.moveTo(x2, yT); path.cubicTo(x2, yM, x3, yM, x3, yT); path.lineTo(x3, s * 0.4f)
-                path.cubicTo(x3 - s * 0.12f, s * 0.56f, x3 + s * 0.35f, s * 0.56f, x3 + s * 0.35f, s * 0.3f)
-                path.cubicTo(x3 + s * 0.35f, s * 0.1f, x3, s * 0.1f, x3, s * 0.12f)
+                path.moveTo(-s * 0.58f, -s * 0.42f)
+                path.cubicTo(-s * 0.40f, -s * 0.50f, -s * 0.36f, -s * 0.30f, -s * 0.34f, s * 0.22f)
+                path.cubicTo(-s * 0.32f, -s * 0.20f, -s * 0.16f, -s * 0.50f, 0f, -s * 0.44f)
+                path.cubicTo(s * 0.14f, -s * 0.38f, s * 0.10f, -s * 0.05f, s * 0.10f, s * 0.20f)
+                path.cubicTo(s * 0.10f, s * 0.44f, -s * 0.02f, s * 0.58f, -s * 0.18f, s * 0.56f)
+                canvas.drawCircle(s * 0.31f, s * 0.20f, s * 0.21f, p)
             }
             // ── Aquarius ♒ ──
             ZodiacSign.AQUARIUS -> {
@@ -163,5 +162,18 @@ object ZodiacGlyphs {
             }
         }
         canvas.drawPath(path, p)
+    }
+
+    /** Leaves [path] at the foot of the third stem, for the sign to finish. */
+    private fun stems(path: Path, s: Float) {
+        path.moveTo(-s * 0.62f, -s * 0.38f)
+        path.quadTo(-s * 0.48f, -s * 0.46f, -s * 0.48f, -s * 0.20f)
+        path.lineTo(-s * 0.48f, s * 0.26f)
+        path.moveTo(-s * 0.48f, -s * 0.20f)
+        path.cubicTo(-s * 0.46f, -s * 0.50f, -s * 0.14f, -s * 0.54f, -s * 0.14f, -s * 0.18f)
+        path.lineTo(-s * 0.14f, s * 0.26f)
+        path.moveTo(-s * 0.14f, -s * 0.18f)
+        path.cubicTo(-s * 0.12f, -s * 0.50f, s * 0.20f, -s * 0.54f, s * 0.20f, -s * 0.18f)
+        path.lineTo(s * 0.20f, s * 0.10f)
     }
 }

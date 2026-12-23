@@ -210,6 +210,8 @@ def validate_synastry(resonance, cusp):
                 problems.append("заглавието свършва с точка: %s" % title)
             for hit in ban_astrology(title, lang):
                 problems.append("астрологичен речник в заглавие „%s“ (%s): %s" % (hit, lang, title))
+        if "ПРОБА" in r["bg"] or r["en"].endswith("TEST."):
+            problems.append("останала пробна редакция: %s…" % r["bg"][:60])
         for w in RUSSIANISMS + GENDERED_BG:
             if w in r["bg"]:
                 problems.append("„%s“ в български текст: %s…" % (w, r["bg"][:60]))

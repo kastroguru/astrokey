@@ -36,6 +36,17 @@
                 android:resource="@xml/planets_widget_info" />
         </receiver>
 
+        <!-- Hands an exported PDF or picture to the app the person chose, and nothing else -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/export_paths" />
+        </provider>
+
     </application>
 
 </manifest>

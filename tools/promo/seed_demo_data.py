@@ -101,6 +101,9 @@ def type_wheel(i, value):
     # Tapped twice: when the previous wheel commits a typed value the platform picker drops
     # focus and closes the keyboard, so the first tap only lands the previous value.
     tap_xy(w[i]['cx'], w[i]['cy'], 0.8)
+    # The keyboard has moved the dialog by now; the old spot is outside it and would close it.
+    w = wheels()
+    if i >= len(w): print('  MISS wheel', i, flush=True); return False
     tap_xy(w[i]['cx'], w[i]['cy'], 0.8)
     adb('input','keyevent','123')                    # move to end
     for _ in range(6):
@@ -154,14 +157,14 @@ def save_form():
 
 def add_chart(name, months_back, day, hh, mm, city):
     print('CHART', name, flush=True)
-    if not goto_tab('Рождени данни'): return
+    if not goto_tab('Карти'): return
     if not tap_id('fab', 2.5): return
     set_field('editName', name)
     pick_date(months_back, day)
     pick_time(hh, mm)
     set_city(city)
     save_form()
-    goto_tab('Рождени данни')
+    goto_tab('Карти')
 
 def add_event(name, months_back, day, hh, mm, city, person=None, glob=False):
     print('EVENT', name, flush=True)

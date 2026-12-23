@@ -16,7 +16,7 @@ object AngleMeanings {
         ),
         "mc" to t(
             "The chart’s highest point describes your standing before the world — reputation, vocation, or the public role you’re drawn toward. The Midheaven outlines the kinds of responsibilities, authority, or ambitions that shape your outward direction. It speaks more to public life than to private matters: the stage on which your work and status are seen. Life changes can shift how you express your MC, but understanding it helps you steer career choices and public behavior with greater clarity.",
-            "Най-високата точка на картата говори за позицията ви пред света — репутацията, кариерата или обществената роля, към която сте привлечени. Меридианът описва какво хората би трябвало да видят: типа отговорности, авторитет или амбиция, която ви тегли. Той не определя интимния живот, а сцената, на която се измерят вашите усилия. Животните обрати могат да изместят фокусa към или от МС, но разбирането му помага да насочвате професионални избори и публични прояви по-осъзнато."
+            "Най-високата точка на картата говори за позицията ви пред света — репутацията, кариерата или обществената роля, към която сте привлечени. Средата на небето описва какво хората би трябвало да видят: типа отговорности, авторитет или амбиция, която ви тегли. Той не определя интимния живот, а сцената, на която се измерят вашите усилия. Жизнените обрати могат да изместят фокуса към или от МС, но разбирането му помага да насочвате професионални избори и публични прояви по-осъзнато."
         ),
     )
 

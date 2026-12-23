@@ -30,6 +30,10 @@
     <color name="element_air">#4A8EC2</color>
     <color name="element_water">#7B6FC9</color>
 
+    <!-- Human Design: the two activation colours, shared by the bodygraph and its gate table -->
+    <color name="hd_design">#624477</color>        <!-- dark plum — 88-day design -->
+    <color name="hd_personality">#A47D35</color>   <!-- soft bronze gold — natal -->
+
     <!-- Material theme tokens (Light) -->
     <color name="md_theme_dark_primary">#8E8CEB</color>
     <color name="md_theme_dark_onPrimary">#FFFFFF</color>

@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -63,10 +62,6 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
     private val R_ASPECT   = 0.56f   // aspect circle — natal POINTS land here; chords drawn on it
 
     private fun mk(b: Paint.() -> Unit) = Paint(Paint.ANTI_ALIAS_FLAG).apply(b)
-    private val bgPnt    = mk { style = Paint.Style.FILL; color = Color.parseColor("#F4F3FA") }
-    private val ringPnt  = mk { style = Paint.Style.STROKE; strokeWidth = 2.5f; color = Color.parseColor("#4E4B68") }
-    private val circPnt  = mk { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = Color.parseColor("#6E6A8C") }
-    private val spokePnt = mk { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Color.parseColor("#8A86A8") }
     private val connPnt  = mk { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Color.parseColor("#555273") }
     // Cusps take their sign's element colour (set per cusp), as on the natal wheel
     private val axisPnt  = mk { style = Paint.Style.STROKE; strokeWidth = 4.5f }  // ASC/MC/IC/DESC
@@ -78,7 +73,6 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
     private val natalGlyphColor    = Color.parseColor("#8A6A00")  // dark gold — natal glyphs
     private val directedGlyphColor = Color.parseColor("#1A237E")  // dark blue — directed ("transit") glyphs
 
-    private val aspColor = mapOf(0 to "#1A1ABB", 60 to "#0A6644", 90 to "#CC0000", 120 to "#0055BB", 180 to "#111111")
     private val aspSym   = mapOf(0 to "☌", 60 to "✶", 90 to "□", 120 to "△", 180 to "☍")
 
     private val hitBoxes = mutableListOf<Triple<Float, Float, String>>()
@@ -96,28 +90,11 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
         hitBoxes.clear()
 
         // ── Rings ────────────────────────────────────────────────────────────
-        canvas.drawCircle(cx, cy, r * R_SIGN_OUT, bgPnt)
-        // Zodiac ring: element sectors + white path glyphs (same as the other charts)
-        val outerOval = RectF(cx - r * R_SIGN_OUT, cy - r * R_SIGN_OUT, cx + r * R_SIGN_OUT, cy + r * R_SIGN_OUT)
-        val innerOval = RectF(cx - r * R_SIGN_IN, cy - r * R_SIGN_IN, cx + r * R_SIGN_IN, cy + r * R_SIGN_IN)
-        val midR = r * (R_SIGN_OUT + R_SIGN_IN) / 2f
-        val glyphSize = r * (R_SIGN_OUT - R_SIGN_IN) * 0.50f
-        val sectorFill = mk { style = Paint.Style.FILL }
-        for (i in 0 until 12) {
-            val sign = ZodiacSign.fromId(i + 1)
-            val start = chartAngle(i * 30.0).toFloat()
-            sectorFill.color = elementColor(sign.element)
-            val sect = Path()
-            sect.arcTo(outerOval, start, -30f); sect.arcTo(innerOval, start - 30f, 30f); sect.close()
-            canvas.drawPath(sect, sectorFill)
-            spoke(canvas, cx, cy, r * R_SIGN_OUT, r * R_SIGN_IN, chartAngle(i * 30.0), circPnt)
-            val (gx, gy) = pt(cx, cy, midR, chartAngle(i * 30.0 + 15.0))
-            canvas.save(); canvas.translate(gx, gy); ZodiacGlyphs.draw(canvas, sign, glyphSize); canvas.restore()
-        }
-        ringPnt.let { canvas.drawCircle(cx, cy, r * R_SIGN_OUT, it) }
-        circPnt.let { canvas.drawCircle(cx, cy, r * R_SIGN_IN, it) }
-        circPnt.let { canvas.drawCircle(cx, cy, r * R_DIR_MARK, it) }
-        circPnt.let { canvas.drawCircle(cx, cy, r * R_ASPECT, it) }
+        WheelArt.disc(canvas, cx, cy, r * R_SIGN_OUT)
+        WheelArt.zodiacRing(canvas, cx, cy, r * R_SIGN_OUT, r * R_SIGN_IN, ::chartAngle)
+        WheelArt.degreeScale(canvas, cx, cy, r * R_SIGN_IN, ::chartAngle)
+        WheelArt.ring(canvas, cx, cy, r * R_DIR_MARK)
+        WheelArt.ring(canvas, cx, cy, r * R_ASPECT)
 
         // ── House cusps (per the configured house system) ─────────────────────
         if (houseCusps.size == 12) {
@@ -140,7 +117,7 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
             val natalLon = natalLongitudes[link.significator] ?: continue
             val (x1, y1) = pt(cx, cy, r * R_ASPECT, chartAngle(link.directLonOfPromissor))
             val (x2, y2) = pt(cx, cy, r * R_ASPECT, chartAngle(natalLon))
-            val col = Color.parseColor(aspColor[link.aspectAngle] ?: "#333333")
+            val col = WheelArt.aspectColor(link.aspectAngle)
             canvas.drawLine(x1, y1, x2, y2, mk { color = col; style = Paint.Style.STROKE; strokeWidth = 2.4f; alpha = 220 })
             val dotP = mk { color = col; style = Paint.Style.FILL }
             canvas.drawCircle(x1, y1, r * 0.011f, dotP); canvas.drawCircle(x2, y2, r * 0.011f, dotP)
@@ -259,10 +236,5 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
     private fun natalColor(key: String, lon: Double): Int =
         if (key in setOf("asc", "desc", "mc", "ic")) Color.parseColor("#455A64")
         else elementColor(ZodiacSign.fromDegree(lon).element)
-    private fun elementColor(e: Element) = when (e) {
-        Element.FIRE  -> Color.parseColor("#CC3300")
-        Element.EARTH -> Color.parseColor("#2A1506")
-        Element.WATER -> Color.parseColor("#1144CC")
-        Element.AIR   -> Color.parseColor("#C09500")
-    }
+    private fun elementColor(e: Element) = ZodiacGlyphs.elementColor(e)
 }

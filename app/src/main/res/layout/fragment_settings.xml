@@ -450,6 +450,26 @@
                     android:textIsSelectable="true"
                     tools:text="Версия 1.4 (6)" />
 
+                <!-- AGPL §5(d): the Appropriate Legal Notices. Keep them here or in the menu, never
+                     inside a legal text — see .claude/deployment/active/deployment.md -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="12dp"
+                    android:text="@string/about_licence_notice"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSourceCode"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/source_code"
+                    app:strokeColor="@color/gold"
+                    android:textColor="@color/gold" />
+
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

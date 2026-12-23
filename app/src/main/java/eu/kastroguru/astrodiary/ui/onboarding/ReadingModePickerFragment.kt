@@ -40,7 +40,7 @@ class ReadingModePickerFragment : Fragment() {
 
     private fun choose(mode: ReadingMode) {
         readingModeStore.choose(mode)
-        findNavController().navigate(R.id.action_readingModePickerFragment_to_birthDataListFragment)
+        findNavController().navigate(R.id.action_readingModePickerFragment_to_nowFragment)
     }
 
     override fun onDestroyView() { super.onDestroyView(); _binding = null }

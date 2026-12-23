@@ -8,8 +8,8 @@ package eu.kastroguru.astrodiary.domain.humandesign
 object HdConnectionTexts {
 
     val intro: Pair<String, String> = (
-        "Two charts laid over the same 36 channels. What matters is not how many you share but how you share each one — a channel one of you completes in the other pulls very differently from a channel you both already have. Read the electromagnetic list first: that is the part neither of you can explain. TEST."
-            to "Две карти, положени върху едни и същи 36 канала. Важното не е колко споделяте, а как споделяте всеки един — канал, който единият довършва в другия, тегли съвсем различно от канал, който и двамата вече имате. Прочетете първо електромагнитния списък: това е частта, която никой от двамата не може да обясни. ПРОБА.")
+        "Two charts laid over the same 36 channels. What matters is not how many you share but how you share each one — a channel one of you completes in the other pulls very differently from a channel you both already have. Read the electromagnetic list first: that is the part neither of you can explain."
+            to "Две карти, положени върху едни и същи 36 канала. Важното не е колко споделяте, а как споделяте всеки един — канал, който единият довършва в другия, тегли съвсем различно от канал, който и двамата вече имате. Прочетете първо електромагнитния списък: това е частта, която никой от двамата не може да обясни.")
 
     val state: Map<HdConnectionKind, Pair<String, String>> = mapOf(
 

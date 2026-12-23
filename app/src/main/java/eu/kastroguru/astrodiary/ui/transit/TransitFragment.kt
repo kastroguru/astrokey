@@ -22,16 +22,22 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
+import eu.kastroguru.astrodiary.ui.events.EventAspectPhrase
+import eu.kastroguru.astrodiary.ui.export.record
+import eu.kastroguru.astrodiary.ui.export.TransitExport
+import eu.kastroguru.astrodiary.ui.export.Exportable
+import eu.kastroguru.astrodiary.ui.export.ExportDoc
 import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.databinding.FragmentTransitBinding
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
+import eu.kastroguru.astrodiary.ui.chart.TransitWheelView
 import eu.kastroguru.astrodiary.ui.chart.localizedName
 import kotlinx.coroutines.launch
 import eu.kastroguru.astrodiary.ui.chart.withSignBadges
 
 @AndroidEntryPoint
-class TransitFragment : Fragment() {
+class TransitFragment : Fragment(), Exportable {
 
     private var _binding: FragmentTransitBinding? = null
     private val binding get() = _binding!!
@@ -79,16 +85,23 @@ class TransitFragment : Fragment() {
         // ── Build step chips ──────────────────────────────────────────────────
         buildStepChips()
 
-        // ── Method selector: Transits ↔ Primary directions ─────────────────────
+        // ── Method selector: transit wheel (default) / transit strip / primary directions ──
         val methodAdapter = ArrayAdapter(
             requireContext(), android.R.layout.simple_spinner_item,
-            listOf(getString(R.string.pd_method_transits), getString(R.string.pd_method_directions))
+            TransitMode.values().map { mode ->
+                getString(when (mode) {
+                    TransitMode.TRANSIT_WHEEL      -> R.string.method_transit_wheel
+                    TransitMode.TRANSIT_STRIP      -> R.string.method_transit_strip
+                    TransitMode.PRIMARY_DIRECTIONS -> R.string.pd_method_directions
+                })
+            }
         )
         methodAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         binding.spinnerMethod.adapter = methodAdapter
+        binding.spinnerMethod.setSelection(viewModel.state.value.mode.ordinal)
         binding.spinnerMethod.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                viewModel.setMode(if (position == 1) TransitMode.PRIMARY_DIRECTIONS else TransitMode.TRANSITS)
+                viewModel.setMode(TransitMode.values()[position])
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
@@ -101,10 +114,12 @@ class TransitFragment : Fragment() {
         // Tap the date label → open date + time picker
         binding.tvTransitDate.setOnClickListener { showDateTimePicker() }
 
-        // ── Natal planet click ────────────────────────────────────────────────
-        binding.aspectsChart.onNatalPlanetClick = { planet ->
+        // ── Planet click ──────────────────────────────────────────────────────
+        val showName = { planet: Planet ->
             Snackbar.make(binding.root, "${planet.glyph} ${planet.localizedName(requireContext())}", Snackbar.LENGTH_SHORT).show()
         }
+        binding.aspectsChart.onNatalPlanetClick = showName
+        binding.transitWheel.onPlanetClick = showName
 
         // ── State collection ──────────────────────────────────────────────────
         viewLifecycleOwner.lifecycleScope.launch {
@@ -165,9 +180,10 @@ class TransitFragment : Fragment() {
         // Transit date label
         binding.tvTransitDate.text = state.dateLabel
 
-        // ── Mode: Transits (linear chart) vs Primary directions (biwheel) ──────
+        // ── Mode: Transits (wheel or strip) vs Primary directions (biwheel) ──────
         val pd = state.mode == TransitMode.PRIMARY_DIRECTIONS
-        binding.aspectsChart.visibility   = if (pd) View.GONE else View.VISIBLE
+        binding.transitWheel.visibility    = if (state.mode == TransitMode.TRANSIT_WHEEL) View.VISIBLE else View.GONE
+        binding.aspectsChart.visibility    = if (state.mode == TransitMode.TRANSIT_STRIP) View.VISIBLE else View.GONE
         binding.tvTransitSummary.visibility = View.VISIBLE
         binding.pdWheel.visibility         = if (pd) View.VISIBLE else View.GONE
         var pdAspectItems = emptyList<TransitAspect>()
@@ -217,7 +233,7 @@ class TransitFragment : Fragment() {
                     TransitAspect(
                         transitPlanet = d.promissor,
                         natalPlanet   = d.significator,
-                        aspectName    = pdAspectName(d.aspectAngle),
+                        aspectName    = EventAspectPhrase.aspectName(requireContext(), d.aspectAngle),
                         orb           = Math.round(orb * 10.0) / 10.0,
                         isApplying    = nowArc < kotlin.math.abs(d.arc),  // not yet perfected = applying
                         exactDegree   = d.aspectAngle,
@@ -262,12 +278,12 @@ class TransitFragment : Fragment() {
             }
         }
 
-        // Wire AspectsChartView
+        // Wire the transit wheel and the strip
         val natal = state.natalData
         val transit = state.transitAstro
         if (natal != null && transit != null && state.natalCusps.size == 12) {
             binding.aspectsChart.natalCusps = state.natalCusps
-            binding.aspectsChart.natalPlanets = mapOf(
+            val natalPlanets = mapOf(
                 "sun" to natal.sunD, "moon" to natal.moonD,
                 "mercury" to natal.mercuryD, "venus" to natal.venusD,
                 "mars" to natal.marsD, "jupiter" to natal.jupiterD,
@@ -276,12 +292,19 @@ class TransitFragment : Fragment() {
                 "chiron" to natal.chironD, "rahu" to natal.rahuD,
                 "lilith" to natal.lilithD
             )
+            binding.aspectsChart.natalPlanets = natalPlanets
             binding.aspectsChart.transitData = transit
+            binding.transitWheel.natalCusps = state.natalCusps
+            binding.transitWheel.natalPlanets = natalPlanets
+            binding.transitWheel.transitData = transit
+            binding.transitWheel.links = state.aspects.map {
+                TransitWheelView.Link(it.transitPlanet, it.natalPlanet, it.exactDegree, it.orb)
+            }
             binding.tvNatalInfo.text = "${natal.name} · ${natal.day}.${natal.month}.${natal.year} · ${natal.city}"
         }
 
-        // Transit planet summary
-        if (transit != null) {
+        // Transit planet summary (primary directions put their own readout there)
+        if (transit != null && !pd) {
             val sb = StringBuilder()
             Planet.values().forEach { planet ->
                 val pos = transit.planets[planet.key] ?: return@forEach
@@ -294,12 +317,23 @@ class TransitFragment : Fragment() {
         aspectAdapter.submitList(if (pd) pdAspectItems else state.aspects)
     }
 
-    private fun pdAspectName(angle: Int): String = when (angle) {
-        0 -> "Conjunction"; 60 -> "Sextile"; 90 -> "Square"; 120 -> "Trine"; 180 -> "Opposition"; else -> "$angle"
+    /** The chart on screen and its aspects, strongest first, each with its reading. */
+    override fun export(): ExportDoc? {
+        val state = viewModel.state.value
+        val person = state.natalData ?: return null
+        val pd = state.mode == TransitMode.PRIMARY_DIRECTIONS
+        val title = getString(if (pd) R.string.pd_method_directions else R.string.pd_method_transits)
+        return TransitExport.doc(requireContext(), person, title, state.dateLabel,
+            when (state.mode) {
+                TransitMode.TRANSIT_WHEEL -> binding.transitWheel
+                TransitMode.TRANSIT_STRIP -> binding.aspectsChart
+                TransitMode.PRIMARY_DIRECTIONS -> binding.pdWheel
+            }.record(), aspectAdapter.currentList)
     }
 
+
     private fun showDateTimePicker() {
-        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        val cal = java.util.Calendar.getInstance().apply {
             timeInMillis = viewModel.transitMs
         }
         DatePickerDialog(requireContext(), { _, y, m, d ->
@@ -316,6 +350,7 @@ class TransitFragment : Fragment() {
         // MutableStateFlow won't re-emit if AstroData is structurally equal,
         // so we force a rebuild here directly.
         binding.aspectsChart.refreshSettings()
+        binding.transitWheel.invalidate()
         viewModel.startLiveRefresh()
     }
 
@@ -326,6 +361,7 @@ class TransitFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        natalSpinnerNames = emptyList()   // the next view starts with an empty spinner
         _binding = null
     }
 }

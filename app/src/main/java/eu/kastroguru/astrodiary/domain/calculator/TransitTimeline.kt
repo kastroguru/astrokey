@@ -21,6 +21,19 @@ object TransitTimeline {
     /** How strong the aspect is at a moment: 1.0 exact, 0.0 at the edge of orb or beyond. */
     data class Sample(val ms: Long, val strength: Double)
 
+    /**
+     * One unbroken spell inside the orb: a hump on the curve. A retrograde loop gives several of
+     * them for the same aspect, each with its own first and last day.
+     */
+    data class Stretch(
+        /** Null when the aspect was already in orb before the scan began, or outlasts it. */
+        val enterMs: Long?,
+        val exitMs: Long?,
+        val exactMs: List<Long>,
+        /** True for the spell the reference moment falls in. */
+        val isCurrent: Boolean,
+    )
+
     data class Passage(
         /** Start/end of the in-orb stretch containing the reference moment (null = beyond the scan). */
         val enterMs: Long?,
@@ -31,6 +44,9 @@ object TransitTimeline {
         val scannedToMs: Long,
         /** The whole scanned window as a curve, for drawing when the aspect waxes and wanes. */
         val curve: List<Sample> = emptyList(),
+        /** Every spell in the scanned window, chronological. */
+        val stretches: List<Stretch> = emptyList(),
+        val orbDeg: Double = TRANSIT_ORB_DEG,
     ) {
         /** True when the planet perfects the aspect more than once (a retrograde loop). */
         val isRepeating: Boolean get() = exactMs.size > 1
@@ -54,6 +70,7 @@ object TransitTimeline {
         "rahu"    to Scan(540.0, 1.0),
         "lilith"  to Scan(540.0, 1.0),
     )
+    private const val MAX_EXTENSIONS = 4
     private val DEFAULT_SCAN = Scan(400.0, 1.0)
 
     /**
@@ -83,8 +100,8 @@ object TransitTimeline {
 
         fun offset(jd: Double): Double? = longitudeAt(jd)?.let { wrap180(it - target) }
 
-        val fromJd = nowJd - scan.spanDays
-        val toJd = nowJd + scan.spanDays
+        var fromJd = nowJd - scan.spanDays
+        var toJd = nowJd + scan.spanDays
 
         // One coarse pass over the window; everything else is refinement of what it finds.
         val samples = ArrayList<Pair<Double, Double>>()
@@ -95,6 +112,34 @@ object TransitTimeline {
             jd += scan.stepDays
         }
         if (samples.size < 2) return null
+
+        // Neptune and Pluto can hold one aspect for longer than the window. Look further on the side
+        // that is still in orb, so the screen can name the day it starts or ends; bounded, because
+        // a body that hardly moves would otherwise be followed forever.
+        repeat(MAX_EXTENSIONS) {
+            if (abs(samples.first().second) > orb) return@repeat
+            val more = ArrayList<Pair<Double, Double>>()
+            val until = fromJd - scan.spanDays / 2
+            var at = fromJd - scan.stepDays
+            while (at >= until) {
+                if (!isActive()) return null
+                offset(at)?.let { more += at to it }
+                at -= scan.stepDays
+            }
+            samples.addAll(0, more.asReversed())
+            fromJd = until
+        }
+        repeat(MAX_EXTENSIONS) {
+            if (abs(samples.last().second) > orb) return@repeat
+            val until = toJd + scan.spanDays / 2
+            var at = toJd + scan.stepDays
+            while (at <= until) {
+                if (!isActive()) return null
+                offset(at)?.let { samples += at to it }
+                at += scan.stepDays
+            }
+            toJd = until
+        }
 
         val exact = ArrayList<Long>()
         for (i in 0 until samples.size - 1) {
@@ -107,13 +152,16 @@ object TransitTimeline {
             }
         }
 
-        val enter = boundary(samples, nowJd, orb, forward = false, offset = ::offset)
-        val exit = boundary(samples, nowJd, orb, forward = true, offset = ::offset)
+        val exactSorted = exact.distinct().sorted()
+        val stretches = stretches(samples, nowJd, orb, exactSorted, ::offset)
+        val current = stretches.firstOrNull { it.isCurrent }
 
         return Passage(
-            enterMs = enter,
-            exitMs = exit,
-            exactMs = exact.distinct().sorted(),
+            enterMs = current?.enterMs,
+            exitMs = current?.exitMs,
+            exactMs = exactSorted,
+            stretches = stretches,
+            orbDeg = orb,
             scannedFromMs = msOf(fromJd),
             scannedToMs = msOf(toJd),
             curve = samples.map { (jd, off) ->
@@ -122,28 +170,41 @@ object TransitTimeline {
         )
     }
 
-    /**
-     * Walks out from the reference moment to where |offset| crosses the orb — the edge of the
-     * stretch the user is currently inside. Null when the planet is still in orb at the scan edge.
-     */
-    private fun boundary(
+    /** Cuts the samples into spells inside the orb, with each edge refined to the minute. */
+    private fun stretches(
         samples: List<Pair<Double, Double>>,
         nowJd: Double,
         orb: Double,
-        forward: Boolean,
+        exactMs: List<Long>,
         offset: (Double) -> Double?,
-    ): Long? {
-        val nowIndex = samples.indexOfFirst { it.first >= nowJd }.let { if (it < 0) samples.size - 1 else it }
-        val range = if (forward) nowIndex until samples.size - 1 else (1..nowIndex).reversed()
-        for (i in range) {
-            val a = samples[i]
-            val b = if (forward) samples[i + 1] else samples[i - 1]
-            if (abs(a.second) <= orb && abs(b.second) > orb) {
-                val crossing = refine(a.first, b.first) { jd -> offset(jd)?.let { abs(it) - orb } }
-                return msOf(crossing)
-            }
+    ): List<Stretch> {
+        val nowMs = msOf(nowJd)
+        val found = ArrayList<Stretch>()
+        fun edge(a: Double, b: Double) = msOf(refine(a, b) { jd -> offset(jd)?.let { abs(it) - orb } })
+
+        var i = 0
+        while (i < samples.size) {
+            if (abs(samples[i].second) > orb) { i++; continue }
+            val first = i
+            while (i < samples.size && abs(samples[i].second) <= orb) i++
+            val enter = if (first == 0) null else edge(samples[first - 1].first, samples[first].first)
+            val exit = if (i == samples.size) null else edge(samples[i - 1].first, samples[i].first)
+            val from = enter ?: Long.MIN_VALUE
+            val to = exit ?: Long.MAX_VALUE
+            found += Stretch(enter, exit, exactMs.filter { it in from..to }, nowMs in from..to)
         }
-        return null
+        return found
+    }
+
+    /**
+     * Whether the aspect is still closing: a moment later the planet is nearer to exact than now.
+     * Direction matters, not only position — a retrograde planet closes on an aspect it has passed.
+     */
+    fun isApplying(transitLon: Double, speedPerDay: Double, natalLon: Double, aspectDeg: Int): Boolean {
+        val offset = listOf(natalLon + aspectDeg, natalLon - aspectDeg)
+            .map { wrap180(transitLon - it) }
+            .minByOrNull { abs(it) }!!
+        return offset * speedPerDay < 0
     }
 
     /** Bisection on a function that changes sign between [lo] and [hi]. */

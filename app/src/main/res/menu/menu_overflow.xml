@@ -17,8 +17,4 @@
         android:id="@+id/action_gdpr"
         android:title="@string/gdpr_data_usage" />
 
-    <item
-        android:id="@+id/action_source_code"
-        android:title="@string/source_code" />
-
 </menu>

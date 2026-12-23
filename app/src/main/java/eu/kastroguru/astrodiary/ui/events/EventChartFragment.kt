@@ -7,17 +7,22 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.data.ChartDisplayPrefs
 import eu.kastroguru.astrodiary.databinding.FragmentChartBinding
 import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.ui.chart.PlanetRowAdapter
 import eu.kastroguru.astrodiary.ui.chart.populatePlanetTable
 import eu.kastroguru.astrodiary.ui.chart.setupPlanetTable
+import eu.kastroguru.astrodiary.ui.export.ChartFacts
+import eu.kastroguru.astrodiary.ui.export.ExportDoc
+import eu.kastroguru.astrodiary.ui.export.ExportSection
+import eu.kastroguru.astrodiary.ui.export.Exportable
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class EventChartFragment : Fragment() {
+class EventChartFragment : Fragment(), Exportable {
 
     private var _binding: FragmentChartBinding? = null
     private val binding get() = _binding!!
@@ -52,6 +57,24 @@ class EventChartFragment : Fragment() {
                 populatePlanetTable(adapter, binding.cardAspectGrid, binding.containerAspectGrid, astroData, chartDisplayPrefs, requireContext())
             }
         }
+    }
+
+    override fun export(): ExportDoc? {
+        val event = viewModel.selectedItem.value ?: return null
+        val data = _binding?.chartView?.astroData ?: return null
+        val moment = "%02d.%02d.%d, %02d:%02d".format(event.day, event.month, event.year, event.hour, event.minutes)
+        val place = listOf(event.city, event.country).filter { it.isNotBlank() }.joinToString(", ")
+        return ExportDoc(
+            title = event.name,
+            subtitle = listOf(moment, place).filter { it.isNotBlank() }.joinToString("  ·  "),
+            fileName = event.name,
+            picture = ChartFacts.wheel(requireContext(), data),
+            facts = ChartFacts.positions(requireContext(), data),
+            sections = listOfNotNull(
+                event.description.takeIf { it.isNotBlank() }?.let { ExportSection(getString(R.string.description), null, listOf("" to it)) },
+                ChartFacts.cusps(requireContext(), data),
+            ),
+        )
     }
 
     override fun onDestroyView() { super.onDestroyView(); _binding = null }

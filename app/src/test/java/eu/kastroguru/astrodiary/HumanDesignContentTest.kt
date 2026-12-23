@@ -2,6 +2,7 @@ package eu.kastroguru.astrodiary
 
 import eu.kastroguru.astrodiary.domain.humandesign.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,6 +94,85 @@ class HumanDesignContentTest {
         add("connection intro" to HdConnectionTexts.intro)
         add("connection conditioning" to HdConnectionTexts.conditioning)
         add("connection bothOpen" to HdConnectionTexts.bothOpen)
+        HdTypeGuide.answers.forEach { (k, v) ->
+            add("who $k" to v.who); add("resistance $k" to v.resistance); add("offTrack $k" to v.offTrack)
+            add("secret $k" to v.secret); add("reward $k" to v.reward)
+        }
+        HdStories.type.forEach { (k, v) -> add("story $k" to v) }
+        HdStories.authority.forEach { (k, v) -> add("story $k" to v) }
+        HdStories.wound.forEach { (k, v) -> add("story wound $k" to v) }
+        HdGiftTexts.gate.forEach { (k, v) -> add("shadow $k" to v.shadow); add("gift $k" to v.gift) }
+        HdWoundTexts.wound.forEach { (k, v) ->
+            add("hurt $k" to v.hurt); add("healing $k" to v.healing); add("questions $k" to v.questions)
+        }
+        HdWoundTexts.reaction.forEach { (k, v) -> add("reaction $k" to v.text) }
+        HdArrowTexts.arrow.forEach { (k, v) -> add("arrow $k" to v.text) }
+        HdArrowTexts.portrait.forEach { (k, v) -> add("portrait $k" to v) }
+        add("path intro" to HdPathTexts.intro)
+        HdPathTexts.step.forEach { (k, v) -> add("step $k" to v.question) }
+        HdPathTexts.onward.forEach { (k, v) -> add("onward $k" to v) }
+        HdPathTexts.line.forEach { (k, v) -> add("line $k" to v.question) }
+    }
+
+    // ── The sliding menu: type answers, arrows, wounds, path ──────────────────
+
+    @Test fun theNewGridsAreComplete() {
+        assertEquals(HdType.values().toSet(), HdTypeGuide.answers.keys)
+        assertEquals(HdType.values().toSet(), HdStories.type.keys)
+        assertEquals(HdAuthority.values().toSet(), HdStories.authority.keys)
+        assertEquals((1..64).toSet(), HdGiftTexts.gate.keys)
+        for (m in listOf(HdWoundTexts.wound.keys, HdWoundTexts.reaction.keys, HdStories.wound.keys, HdPathTexts.line.keys))
+            assertEquals((1..6).toSet(), m)
+        assertEquals(HdStep.values().toSet(), HdPathTexts.step.keys)
+        assertEquals(HdStep.values().toSet() - HdStep.PLENTY, HdPathTexts.onward.keys)
+        assertEquals(HdPathPart.values().toSet(), HdPathTexts.part.keys)
+        assertEquals(8, HdArrowTexts.arrow.size)
+        val codes = listOf("L", "R").flatMap { a -> listOf("L", "R").flatMap { b -> listOf("L", "R").flatMap { c ->
+            listOf("L", "R").map { d -> "P$a$b D$c$d" } } } }.toSet()
+        assertEquals(codes, HdArrowTexts.portrait.keys)
+    }
+
+    /** Trial edits of the text workbook once shipped with the word TEST at the end. */
+    @Test fun noTrialEditIsLeftBehind() {
+        val bad = newContent().filter { (_, t) -> Regex("\\bTEST\\b").containsMatchIn(t.first) || "ПРОБА" in t.second }
+        assertTrue("Trial edit left in: ${bad.map { it.first }}", bad.isEmpty())
+    }
+
+    /** A type's "off track" text once spoke about another type altogether. */
+    @Test fun aTypeTextNeverSpeaksAboutAnotherType() {
+        val names = mapOf(HdType.PROJECTOR to "Projector", HdType.MANIFESTOR to "Manifestor", HdType.REFLECTOR to "Reflector")
+        for ((type, info) in HdDescriptions.typeInfo) for ((other, name) in names) if (other != type)
+            assertFalse("$type speaks about $name", Regex("\\b$name\\b").containsMatchIn(info.notSelf.first))
+    }
+
+    /** P is mind then view, D is body then surroundings; turning one arrow turns one letter. */
+    @Test fun theArrowCodeReadsInItsCustomaryOrder() {
+        val left = subLineFor(0.0).copy(tone = 1)
+        val right = left.copy(tone = 6)
+        val v = HdVariables(HdDetermination.values()[0], HdEnvironment.values()[0], HdMotivation.values()[0],
+            HdPerspective.values()[0], designSun = left, designNode = left, personalitySun = left, personalityNode = left)
+        assertEquals("PLL DLL", v.code)
+        assertEquals("PRL DLL", v.copy(personalitySun = right).code)
+        assertEquals("PLR DLL", v.copy(personalityNode = right).code)
+        assertEquals("PLL DRL", v.copy(designSun = right).code)
+        assertEquals("PLL DLR", v.copy(designNode = right).code)
+        assertEquals("PLR DLR", v.copy(personalityNode = right, designNode = right).code)
+    }
+
+    private fun activations(offset: Int) = HdBody.values().mapIndexed { i, b -> HdActivation(b, 0.0, i + offset, i % 6 + 1) }
+
+    @Test fun thePathTakesEachStopFromItsOwnPlanetAndSide() {
+        val chart = chartWith(emptySet()).copy(personality = activations(1), design = activations(31))
+        val path = chart.path()
+        assertEquals(11, path.size)
+        fun gate(b: HdBody, design: Boolean) = b.ordinal + if (design) 31 else 1
+        assertEquals(gate(HdBody.SUN, false), path[0].gate)
+        assertEquals(gate(HdBody.EARTH, false), path[1].gate)
+        assertEquals(gate(HdBody.MARS, false), path.first { it.step == HdStep.FEELINGS }.gate)
+        assertEquals(gate(HdBody.MARS, true), path.first { it.step == HdStep.HURT }.gate)
+        assertEquals(gate(HdBody.JUPITER, false), path.last().gate)
+        assertEquals(11, path.map { it.step.body to it.step.isDesign }.toSet().size)
+        assertTrue(chartWith(emptySet()).path().isEmpty())
     }
 
     /** A Latin letter inside a Cyrillic word is a keyboard slip, and it shipped once already. */

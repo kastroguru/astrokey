@@ -71,6 +71,16 @@ class SettingsFragment : Fragment() {
         binding.tvAppVersion.text =
             getString(R.string.app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
 
+        // AGPL-3.0: the complete source of the shipped build is public (Swiss Ephemeris licence).
+        binding.btnSourceCode.setOnClickListener {
+            startActivity(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://github.com/kastroguru/astrokey")
+                )
+            )
+        }
+
         // ── Chart display settings ────────────────────────────────────────────
         val houseSystemNames  = arrayOf("Placidus", "Whole Sign", "Koch", "Equal", "Regiomontanus", "Porphyry")
         val houseSystemValues = arrayOf("P", "W", "K", "E", "R", "O")

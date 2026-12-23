@@ -9,6 +9,12 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/action_share"
+        android:icon="@drawable/ic_share"
+        android:title="@string/export_title"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/action_help"
         android:icon="@drawable/ic_help_circle"
         android:title="@string/help_title"

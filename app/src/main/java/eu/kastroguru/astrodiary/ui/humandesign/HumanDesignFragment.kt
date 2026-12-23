@@ -1,6 +1,5 @@
 package eu.kastroguru.astrodiary.ui.humandesign
 
-import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
@@ -22,21 +21,29 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.tabs.TabLayout
 import dagger.hilt.android.AndroidEntryPoint
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import eu.kastroguru.astrodiary.ui.chart.localizedName
+import eu.kastroguru.astrodiary.domain.model.Planet
+import eu.kastroguru.astrodiary.ui.common.richText
+import eu.kastroguru.astrodiary.ui.export.record
+import eu.kastroguru.astrodiary.ui.export.Exportable
+import eu.kastroguru.astrodiary.ui.export.ExportSheet
+import eu.kastroguru.astrodiary.ui.export.ExportSection
+import eu.kastroguru.astrodiary.ui.export.ExportDoc
 import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.databinding.FragmentHumanDesignBinding
 import eu.kastroguru.astrodiary.domain.humandesign.*
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class HumanDesignFragment : Fragment() {
+class HumanDesignFragment : Fragment(), Exportable {
 
     private var _binding: FragmentHumanDesignBinding? = null
     private val binding get() = _binding!!
     private val viewModel: HumanDesignViewModel by viewModels()
 
-    private val C_DESIGN = Color.parseColor("#1144CC")       // dark blue — 88-day design
-    private val C_PERSONALITY_CLR = Color.parseColor("#C09500")  // dark gold — natal
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHumanDesignBinding.inflate(inflater, container, false)
@@ -45,6 +52,19 @@ class HumanDesignFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        binding.bodygraph.onCenterTap = { showCenter(it) }
+        binding.bodygraph.onGateTap = { showGate(it) }
+        binding.pathView.onStopTap = { showStop(it) }
+        HdTab.values().forEach { binding.tabs.addTab(binding.tabs.newTab().setText(it.title), it == viewModel.tab) }
+        binding.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(t: TabLayout.Tab) {
+                viewModel.tab = HdTab.values()[t.position]
+                binding.scroll.scrollTo(0, 0)
+                updateUI(viewModel.state.value)
+            }
+            override fun onTabUnselected(t: TabLayout.Tab) {}
+            override fun onTabReselected(t: TabLayout.Tab) { binding.scroll.smoothScrollTo(0, 0) }
+        })
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.state.collect { updateUI(it) }
@@ -74,28 +94,163 @@ class HumanDesignFragment : Fragment() {
 
         state.selected?.let { binding.tvChartInfo.text = "${it.name} · ${it.day}.${it.month}.${it.year} · ${it.city}" }
 
-        val chart = state.chart ?: return
+        val chart = state.chart
+        val tab = viewModel.tab
+        binding.tabs.visibility = if (chart == null) View.GONE else View.VISIBLE
+        binding.chartGroup.visibility = if (chart != null && tab == HdTab.CHART) View.VISIBLE else View.GONE
+        binding.pathView.visibility = if (chart != null && tab == HdTab.PATH) View.VISIBLE else View.GONE
+        if (chart == null) return
+        binding.pathView.content = pathContent(chart)
 
         // Bodygraph
-        binding.bodygraph.apply {
-            definedCenters   = chart.definedCenters
-            personalityGates = chart.personality.map { it.gate }.toSet()
-            designGates      = chart.design.map { it.gate }.toSet()
+        if (chart !== drawnChart) {
+            drawnChart = chart
+            binding.bodygraph.content = bodygraphContent(chart)
         }
 
         // Summary
-        binding.tvType.text      = getString(typeRes(chart.type))
-        binding.tvStrategy.text  = getString(strategyRes(chart.type))
-        binding.tvAuthority.text = getString(R.string.hd_authority) + ": " + getString(authorityRes(chart.authority))
-        binding.tvProfile.text   = getString(R.string.hd_profile) + ": " +
-                "${chart.profilePersonalityLine}/${chart.profileDesignLine}"
-        binding.tvDefinition.text = getString(R.string.hd_definition) + ": " + getString(definitionRes(chart.definition))
+        binding.tvType.text = getString(typeRes(chart.type))
+        binding.tvStrategy.text = getString(strategyRes(chart.type))
+        binding.summaryRows.removeAllViews()
+        for ((label, value) in summary(chart)) binding.summaryRows.addView(summaryRow(label, value))
 
         // Activation table
         buildActivations(chart)
 
         // Detailed descriptions
         buildDescriptions(state, chart)
+    }
+
+    /** The chart last handed to the bodygraph: drawing it again on every state change would flicker. */
+    private var drawnChart: HumanDesignChart? = null
+
+    private fun bodygraphContent(chart: HumanDesignChart): BodygraphView.Content {
+        fun rows(side: List<HdActivation>) = side.associateBy { it.body }.let { by ->
+            HdBody.values().map { b -> BodygraphView.Activation(b.glyph, by[b]?.let { "${it.gate}.${it.line}" } ?: "—") }
+        }
+        return BodygraphView.Content(
+            definedCenters = chart.definedCenters,
+            definedChannels = chart.definedChannels,
+            design = rows(chart.design),
+            personality = rows(chart.personality),
+            designGates = chart.design.map { it.gate }.toSet(),
+            personalityGates = chart.personality.map { it.gate }.toSet(),
+            arrows = chart.variables?.run { listOf(determinationArrow, environmentArrow, motivationArrow, perspectiveArrow) }.orEmpty(),
+            designTitle = getString(R.string.hd_design),
+            personalityTitle = getString(R.string.hd_personality),
+            centerNames = HdCenter.values().associateWith { if (it == HdCenter.HEART) getString(R.string.hd_heart_short) else centerName(it) },
+            spoken = getString(typeRes(chart.type)) + ". " + summary(chart).joinToString(". ") { "${it.first}: ${it.second}" },
+        )
+    }
+
+    /** The facts of the chart on one line each: on the card, in the export, and read aloud for the picture. */
+    private fun summary(chart: HumanDesignChart): List<Pair<String, String>> = buildList {
+        add(getString(R.string.hd_authority) to getString(authorityRes(chart.authority)))
+        add(getString(R.string.hd_profile) to "${chart.profilePersonalityLine}/${chart.profileDesignLine}")
+        add(getString(R.string.hd_definition) to getString(definitionRes(chart.definition)))
+        HdDescriptions.typeInfo[chart.type]?.let { add((if (isBg()) "Подпис" else "Signature") to it.signature.loc()) }
+        add(getString(R.string.hd_not_self) to getString(notSelfRes(chart.type)))
+        chart.incarnationCross()?.let {
+            add(getString(R.string.hd_cross) to getString(crossRes(it.angle)) + " · " + it.notation)
+        }
+    }
+
+    private fun summaryRow(label: String, value: String) = LinearLayout(requireContext()).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, dp(7), 0, dp(7))
+        addView(TextView(context).apply {
+            text = label
+            textSize = 13f
+            setTextColor(resolveColor(R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
+        })
+        addView(TextView(context).apply {
+            text = value
+            textSize = 15f
+            gravity = Gravity.END
+            setTextColor(resolveColor(R.color.text_primary))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f)
+        })
+    }
+
+    private fun notSelfRes(t: HdType) = when (t) {
+        HdType.MANIFESTOR -> R.string.hd_not_self_manifestor
+        HdType.GENERATOR -> R.string.hd_not_self_generator
+        HdType.MANIFESTING_GENERATOR -> R.string.hd_not_self_mg
+        HdType.PROJECTOR -> R.string.hd_not_self_projector
+        HdType.REFLECTOR -> R.string.hd_not_self_reflector
+    }
+
+    private fun crossRes(a: HdCrossAngle) = when (a) {
+        HdCrossAngle.RIGHT -> R.string.hd_cross_right
+        HdCrossAngle.JUXTAPOSITION -> R.string.hd_cross_juxtaposition
+        HdCrossAngle.LEFT -> R.string.hd_cross_left
+    }
+
+    private fun bodyName(b: HdBody): String = when (b) {
+        HdBody.EARTH -> getString(R.string.hd_body_earth)
+        HdBody.NORTH_NODE -> getString(R.string.hd_body_north_node)
+        HdBody.SOUTH_NODE -> getString(R.string.point_ketu)
+        else -> Planet.values().firstOrNull { it.key == b.key }?.localizedName(requireContext()) ?: b.display
+    }
+
+    // ── What a tap on the picture opens ───────────────────────────────────────
+    private fun showCenter(center: HdCenter) {
+        val chart = viewModel.state.value.chart ?: return
+        val info = HdDescriptions.centerInfo[center] ?: return
+        val defined = center in chart.definedCenters
+        val status = getString(if (defined) R.string.hd_center_defined else R.string.hd_center_open)
+        explain("${centerName(center)} · $status", (if (defined) info.defined else info.undefined).loc())
+    }
+
+    private fun showGate(gate: Int) {
+        val chart = viewModel.state.value.chart ?: return
+        fun lines(side: List<HdActivation>, title: Int) = side.filter { it.gate == gate }
+            .joinToString("\n") { "${getString(title)}: ${bodyName(it.body)}, $gate.${it.line}" }
+        val from = listOf(lines(chart.design, R.string.hd_design), lines(chart.personality, R.string.hd_personality))
+            .filter { it.isNotEmpty() }.joinToString("\n")
+        val channels = chart.definedChannels.filter { it.a == gate || it.b == gate }
+            .mapNotNull { HdDescriptions.channelDescriptionFor(it)?.loc() }
+        val text = channels.ifEmpty { listOfNotNull(HdHangingGateTexts.seeking[gate]?.loc()) }
+        val gift = giftItems(gate).map { "**${it.first}**\n${it.second}" }
+        explain(gateTitle(gate), (listOf(from) + gift + text).joinToString("\n\n"))
+    }
+
+    private fun explain(title: String, text: String) {
+        MaterialAlertDialogBuilder(requireContext()).setTitle(title).setMessage(richText(text))
+            .setPositiveButton(R.string.help_got_it, null).show()
+    }
+
+    // ── Export ────────────────────────────────────────────────────────────────
+    /** The cards as they were built, kept so the report says exactly what the screen says. */
+    private val written = mutableListOf<ExportSection>()
+
+    override fun export(): ExportDoc? {
+        val state = viewModel.state.value
+        val chart = state.chart ?: return null
+        val person = state.selected ?: return null
+        val title = getString(R.string.human_design)
+        return ExportDoc(
+            title = person.name,
+            subtitle = "$title  ·  %02d.%02d.%04d, %02d:%02d  ·  %s".format(
+                person.day, person.month, person.year, person.hour, person.minutes, person.city),
+            fileName = ExportSheet.fileName(person.name, title),
+            picture = bodygraphPicture(),
+            facts = listOf(getString(R.string.hd_type_section) to getString(typeRes(chart.type)),
+                getString(R.string.hd_strategy) to getString(strategyRes(chart.type))) + summary(chart),
+            sections = written.toList(),
+        )
+    }
+
+    /** The chart page may never have been on screen (the app reopened on another page): lay it out first. */
+    private fun bodygraphPicture() = binding.bodygraph.run {
+        if (width == 0) {
+            measure(View.MeasureSpec.makeMeasureSpec(binding.descriptionsContainer.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        record()
     }
 
     private fun buildActivations(chart: HumanDesignChart) {
@@ -114,11 +269,11 @@ class HumanDesignFragment : Fragment() {
                 ).also { it.bottomMargin = dp(5) }
             }
             // Design (left, dark blue — 88 days before birth)
-            row.addView(cell(des?.let { "${it.gate}.${it.line}" } ?: "—", C_DESIGN, Gravity.START, bold = true))
+            row.addView(cell(des?.let { "${it.gate}.${it.line}" } ?: "—", resolveColor(R.color.hd_design), Gravity.START, bold = true))
             // Planet glyph + name (center)
-            row.addView(cell("${body.glyph}  ${body.display}", resolveColor(R.color.text_secondary), Gravity.CENTER, bold = false))
+            row.addView(cell("${body.glyph}\uFE0E  ${bodyName(body)}", resolveColor(R.color.text_secondary), Gravity.CENTER, bold = false))
             // Personality (right, dark gold — natal chart)
-            row.addView(cell(pers?.let { "${it.gate}.${it.line}" } ?: "—", C_PERSONALITY_CLR, Gravity.END, bold = true))
+            row.addView(cell(pers?.let { "${it.gate}.${it.line}" } ?: "—", resolveColor(R.color.hd_personality), Gravity.END, bold = true))
             container.addView(row)
         }
     }
@@ -175,6 +330,9 @@ class HumanDesignFragment : Fragment() {
     // ── Description cards ─────────────────────────────────────────────────────
     private fun buildDescriptions(state: HumanDesignUiState, chart: HumanDesignChart) {
         binding.descriptionsContainer.removeAllViews()
+        written.clear()
+
+        page = HdTab.TYPE
 
         // Type
         HdDescriptions.typeInfo[chart.type]?.let { ti ->
@@ -211,6 +369,10 @@ class HumanDesignFragment : Fragment() {
             )
         }
 
+        buildTypeAnswers(chart)
+        buildParentingCard(chart)
+
+        page = HdTab.CHART
         // Definition
         HdDescriptions.definitionInfo[chart.definition]?.let { desc ->
             addDescCard(
@@ -220,8 +382,14 @@ class HumanDesignFragment : Fragment() {
             )
         }
 
-        // ── Today (transit gates against this chart) ──────────────────────────
-        buildTodayCard(state.transitGates)
+        // Incarnation cross
+        chart.incarnationCross()?.let { cross ->
+            addDescCard(
+                title   = getString(R.string.hd_cross),
+                heading = getString(crossRes(cross.angle)) + " · " + cross.notation,
+                items   = listOfNotNull(HdCrossTexts.angle[cross.angle]?.let { (if (isBg()) "Какво значи" else "What it means") to it.loc() })
+            )
+        }
 
         // Defined Centers
         if (chart.definedCenters.isNotEmpty()) {
@@ -281,17 +449,139 @@ class HumanDesignFragment : Fragment() {
                 )
         }
 
-        // ── Hanging gates — what you look for in others ───────────────────────
-        buildHangingCard(chart)
-
-        // ── Variable — the four arrows ────────────────────────────────────────
+        page = HdTab.ARROWS
+        buildArrowPortrait(chart)
         buildVariableCard(chart)
 
-        // ── The child's chart read as parenting advice ────────────────────────
-        buildParentingCard(chart)
+        page = HdTab.GATES
+        buildGateCards(chart)
+        buildHangingCard(chart)
 
-        // ── Connection chart ──────────────────────────────────────────────────
+        page = HdTab.WOUNDS
+        buildWoundCards(chart)
+
+        page = HdTab.PATH
+        buildPathCards(chart)
+
+        page = HdTab.TODAY
+        buildTodayCard(state.transitGates)
+
+        page = HdTab.TWO
         buildConnectionCard(state)
+    }
+
+    // ── The pages of the sliding menu ─────────────────────────────────────────
+    /** The page being written. Every page goes into the report; only the open one is put on screen. */
+    private var page = HdTab.CHART
+
+    private fun story(text: Pair<String, String>?) {
+        text ?: return
+        addDescCard(getString(R.string.hd_story), null,
+            listOf("" to text.loc(), "" to getString(R.string.hd_story_note)), open = true)
+    }
+
+    private fun buildTypeAnswers(chart: HumanDesignChart) {
+        HdTypeGuide.answers[chart.type]?.let {
+            addDescCard(getString(R.string.hd_type_questions), getString(typeRes(chart.type)), listOf(
+                getString(R.string.hd_ask_who) to it.who.loc(),
+                getString(R.string.hd_ask_resistance) to it.resistance.loc(),
+                getString(R.string.hd_ask_off) to it.offTrack.loc(),
+                getString(R.string.hd_ask_secret) to it.secret.loc(),
+                getString(R.string.hd_ask_reward) to it.reward.loc(),
+            ), open = true, first = true)
+        }
+        story(HdStories.type[chart.type])
+        HdStories.authority[chart.authority]?.let { text ->
+            addDescCard(getString(R.string.hd_story), getString(authorityRes(chart.authority)),
+                listOf("" to text.loc(), "" to getString(R.string.hd_story_note)))
+        }
+    }
+
+    private fun buildArrowPortrait(chart: HumanDesignChart) {
+        val v = chart.variables ?: return
+        HdArrowTexts.portrait[v.code]?.let {
+            addDescCard(getString(R.string.hd_portrait), v.code,
+                listOf("" to it.loc(), "" to getString(R.string.hd_code_note)), open = true)
+        }
+        fun item(label: Int, place: HdArrowPlace, arrow: HdArrow): Pair<String, String> {
+            val t = HdArrowTexts.arrow.getValue(place to arrow)
+            return "${getString(label)} ${if (arrow == HdArrow.LEFT) "←" else "→"} ${t.name.loc()}" to t.text.loc()
+        }
+        addDescCard(getString(R.string.hd_personality), null, listOf(
+            item(R.string.hd_mind, HdArrowPlace.MIND, v.motivationArrow),
+            item(R.string.hd_view, HdArrowPlace.VIEW, v.perspectiveArrow)), open = true)
+        addDescCard(getString(R.string.hd_design), null, listOf(
+            item(R.string.hd_body_arrow, HdArrowPlace.BODY, v.determinationArrow),
+            item(R.string.hd_surroundings, HdArrowPlace.SURROUNDINGS, v.environmentArrow)), open = true)
+    }
+
+    private fun gateTitle(gate: Int) = gateLabel(gate) + (HdGiftTexts.gate[gate]?.let { " · " + it.name.loc() } ?: "")
+
+    private fun giftItems(gate: Int): List<Pair<String, String>> = HdGiftTexts.gate[gate]?.let {
+        listOf(getString(R.string.hd_weak_side) to it.shadow.loc(), getString(R.string.hd_talent) to it.gift.loc())
+    }.orEmpty()
+
+    private fun lineItem(line: Int): Pair<String, String> = HdPathTexts.line.getValue(line).let {
+        getString(R.string.hd_line_how, line, it.name.loc()) to it.question.loc()
+    }
+
+    /** One card per gate: two planets in the same gate share it, each with its own line. */
+    private fun buildGateCards(chart: HumanDesignChart) {
+        val all = (chart.personality.map { it to R.string.hd_personality } + chart.design.map { it to R.string.hd_design })
+        for ((gate, here) in all.groupBy { it.first.gate }) {
+            val planets = here.joinToString("\n") { (a, side) -> "${getString(side)}: ${bodyName(a.body)}, $gate.${a.line}" }
+            addDescCard(gateLabel(gate), HdGiftTexts.gate[gate]?.name?.loc(),
+                listOf("" to planets) + giftItems(gate) + here.map { it.first.line }.distinct().sorted().map(::lineItem))
+        }
+    }
+
+    private fun mars(chart: HumanDesignChart, design: Boolean) =
+        (if (design) chart.design else chart.personality).firstOrNull { it.body == HdBody.MARS }
+
+    private fun buildWoundCards(chart: HumanDesignChart) {
+        mars(chart, design = true)?.let { m ->
+            val w = HdWoundTexts.wound.getValue(m.line)
+            addDescCard(getString(R.string.hd_wound), w.name.loc(), listOfNotNull(
+                getString(R.string.hd_mars_design) + " · ${m.gate}.${m.line}" to w.hurt.loc(),
+                getString(R.string.hd_wound_heal, w.healer.loc()) to w.healing.loc(),
+                HdGiftTexts.gate[m.gate]?.let { getString(R.string.hd_wound_talent) + " · " + it.name.loc() to it.gift.loc() },
+                getString(R.string.hd_questions) to w.questions.loc(),
+            ), open = true)
+        }
+        mars(chart, design = false)?.let { m ->
+            val r = HdWoundTexts.reaction.getValue(m.line)
+            addDescCard(getString(R.string.hd_reaction), r.name.loc(),
+                listOf(getString(R.string.hd_mars_personality) + " · ${m.gate}.${m.line}" to r.text.loc()), open = true)
+        }
+        story(mars(chart, design = true)?.let { HdStories.wound[it.line] })
+    }
+
+    private fun pathContent(chart: HumanDesignChart) = HdPathView.Content(
+        stops = chart.path().map { HdPathView.Stop("${it.gate}.${it.line}", HdPathTexts.step.getValue(it.step).name.loc(), it.step.isDesign) },
+        parts = HdPathPart.values().map { HdPathTexts.part.getValue(it).loc() },
+    )
+
+    private fun stopItems(stop: HdPathStop): List<Pair<String, String>> {
+        val side = getString(if (stop.step.isDesign) R.string.hd_design else R.string.hd_personality)
+        return listOf("${bodyName(stop.step.body)} · $side" to HdPathTexts.step.getValue(stop.step).question.loc(),
+            gateTitle(stop.gate) to "") + giftItems(stop.gate) + lineItem(stop.line) +
+            listOfNotNull(HdPathTexts.onward[stop.step]?.let { getString(R.string.hd_onward) to it.loc() })
+    }
+
+    private fun showStop(index: Int) {
+        val stop = viewModel.state.value.chart?.path()?.getOrNull(index) ?: return
+        explain("${index + 1}. ${HdPathTexts.step.getValue(stop.step).name.loc()}", stopItems(stop).joinToString("\n\n") { (l, t) ->
+            if (t.isEmpty()) "**$l**" else "**$l**\n$t" })
+    }
+
+    private fun buildPathCards(chart: HumanDesignChart) {
+        val stops = chart.path()
+        if (stops.isEmpty()) return
+        addDescCard(getString(R.string.hd_tab_path), null, listOf("" to HdPathTexts.intro.loc()), open = true)
+        stops.forEachIndexed { i, stop ->
+            addDescCard(HdPathTexts.part.getValue(stop.step.part).loc(),
+                "${i + 1}. ${HdPathTexts.step.getValue(stop.step).name.loc()} · ${stop.gate}.${stop.line}", stopItems(stop))
+        }
     }
 
     // ── Labels ────────────────────────────────────────────────────────────────
@@ -327,7 +617,8 @@ class HumanDesignFragment : Fragment() {
         addDescCard(
             title   = if (isBg()) "Днес" else "Today",
             heading = if (isBg()) "Небето върху вашата карта" else "The sky against your own chart",
-            items   = items
+            items   = items,
+            open    = true
         )
     }
 
@@ -421,9 +712,16 @@ class HumanDesignFragment : Fragment() {
     // ── Connection chart ──────────────────────────────────────────────────────
     private fun buildConnectionCard(state: HumanDesignUiState) {
         val others = state.allBirthData.filter { it.id != state.selected?.id }
-        if (others.isEmpty()) return
-
         val ctx = requireContext()
+        if (others.isEmpty()) {
+            addDescCard(getString(R.string.hd_tab_two), null, listOf("" to HdConnectionTexts.intro.loc()), open = true,
+                extraTop = TextView(ctx).apply {
+                    setText(R.string.hd_two_needs_another)
+                    setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+                    textSize = 15f
+                })
+            return
+        }
         val none = if (isBg()) "— изберете втори човек —" else "— pick a second person —"
         val spinner = android.widget.Spinner(ctx).apply {
             val names = listOf(none) + others.map { it.name }
@@ -492,13 +790,14 @@ class HumanDesignFragment : Fragment() {
             title    = if (isBg()) "Свързваща карта" else "Connection chart",
             heading  = state.partner?.let { "${state.selected?.name} + ${it.name}" },
             items    = items,
-            extraTop = spinner
+            extraTop = spinner,
+            open     = true
         )
     }
 
     private fun centerName(c: HdCenter) = when (c) {
         HdCenter.HEAD         -> if (isBg()) "Глава" else "Head"
-        HdCenter.AJNA         -> "Ajna"
+        HdCenter.AJNA         -> if (isBg()) "Аджна" else "Ajna"
         HdCenter.THROAT       -> if (isBg()) "Гърло" else "Throat"
         HdCenter.G            -> "G"
         HdCenter.HEART        -> if (isBg()) "Сърце / Его" else "Heart / Ego"
@@ -561,8 +860,15 @@ class HumanDesignFragment : Fragment() {
         title: String,
         heading: String?,
         items: List<Pair<String, String>>,
-        extraTop: View? = null
+        extraTop: View? = null,
+        open: Boolean = false,
+        first: Boolean = false,
     ) {
+        if (extraTop == null || heading != null) {
+            val section = ExportSection(title, heading, items)
+            if (first) written.add(0, section) else written += section
+        }
+        if (page != viewModel.tab) return
         val ctx = requireContext()
         val card = MaterialCardView(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -613,10 +919,10 @@ class HumanDesignFragment : Fragment() {
         // Collapsible body — tapping header shows/hides content
         val bodyContainer = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
+            visibility = if (open) View.VISIBLE else View.GONE
         }
         val collapseHint = TextView(ctx).apply {
-            text = if (isBg()) "▼ покажи детайли" else "▼ show details"
+            text = if (open) (if (isBg()) "▲ скрий" else "▲ hide") else if (isBg()) "▼ покажи детайли" else "▼ show details"
             setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
             textSize = 12f
         }
@@ -634,7 +940,7 @@ class HumanDesignFragment : Fragment() {
                 ).also { it.topMargin = dp(8); it.bottomMargin = dp(2) }
             })
             // Body
-            bodyContainer.addView(TextView(ctx).apply {
+            if (body.isNotEmpty()) bodyContainer.addView(TextView(ctx).apply {
                 text = body
                 setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
                 textSize = 13f
@@ -658,8 +964,8 @@ class HumanDesignFragment : Fragment() {
         }
 
         card.addView(inner)
-        binding.descriptionsContainer.addView(card)
+        binding.descriptionsContainer.addView(card, if (first) 0 else -1)
     }
 
-    override fun onDestroyView() { super.onDestroyView(); _binding = null }
+    override fun onDestroyView() { super.onDestroyView(); _binding = null; drawnChart = null }
 }

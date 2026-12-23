@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import eu.kastroguru.astrodiary.ui.reading.TransitWords
 import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.databinding.FragmentTransitAspectDetailBinding
 import eu.kastroguru.astrodiary.domain.calculator.TransitTimeline
@@ -121,11 +122,11 @@ class TransitAspectDetailFragment : Fragment() {
         renderTiming(state)
 
         // ── Interpretation ────────────────────────────────────────────────────
-        val isBg = AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("bg")
-        val interp = TransitInterpretations.getGeneral(state.focusTransitKey, state.focusNatalKey)
+        // Written for transits, which last days or months; a primary direction works over years.
+        val interp = if (isPd) null else TransitWords.body(state.focusTransitKey, state.focusNatalKey, aspectDeg)
         if (interp != null) {
             binding.tvInterpretation.visibility = View.VISIBLE
-            binding.tvInterpretation.text = if (isBg) interp.second else interp.first
+            binding.tvInterpretation.text = interp
         } else {
             binding.tvInterpretation.visibility = View.GONE
         }
@@ -146,11 +147,16 @@ class TransitAspectDetailFragment : Fragment() {
             binding.tvWindowRange.text = if (working) getString(R.string.aspect_window_calculating) else ""
             binding.tvWindowExact.text = ""
             binding.tvWindowNote.visibility = View.GONE
+            binding.tvWindowOrb.visibility = View.GONE
+            binding.tvWindowPeriods.visibility = View.GONE
             setGraphVisible(false)
             return
         }
         binding.cardWindow.visibility = View.VISIBLE
-        val fmt = SimpleDateFormat("d MMMM yyyy", Locale.getDefault())
+        // The Moon is through an aspect within hours, so for it the day alone says nothing.
+        val hours = passage.enterMs != null && passage.exitMs != null &&
+            passage.exitMs - passage.enterMs < 3 * 86_400_000L
+        val fmt = SimpleDateFormat(if (hours) "d MMMM, HH:mm" else "d MMMM yyyy", Locale.getDefault())
         fun date(ms: Long) = fmt.format(Date(ms))
 
         binding.tvWindowRange.text = when {
@@ -171,12 +177,26 @@ class TransitAspectDetailFragment : Fragment() {
         }
         binding.tvWindowNote.visibility = if (passage.isRepeating) View.VISIBLE else View.GONE
 
+        binding.tvWindowOrb.visibility = View.VISIBLE
+        binding.tvWindowOrb.text = getString(R.string.aspect_window_orb, passage.orbDeg.toInt())
+
+        // With several spells the two lines above describe only the current one; list them all.
+        val several = passage.stretches.size > 1
+        binding.tvWindowPeriods.visibility = if (several) View.VISIBLE else View.GONE
+        if (several) binding.tvWindowPeriods.text = passage.stretches.withIndex().joinToString("\n") { (i, st) ->
+            val from = st.enterMs?.let(::date) ?: "…"
+            val to = st.exitMs?.let(::date) ?: "…"
+            val period = getString(R.string.aspect_period, i + 1, from, to)
+            if (st.exactMs.isEmpty()) period
+            else period + getString(R.string.aspect_period_exact, st.exactMs.joinToString(", ") { date(it) })
+        }
+
         val hasCurve = passage.curve.any { it.strength > 0.0 }
         setGraphVisible(hasCurve)
         if (hasCurve) {
             binding.aspectStrength.data = AspectStrengthView.Data(
                 curve = passage.curve,
-                exactMs = passage.exactMs,
+                stretches = passage.stretches,
                 nowMs = transitMs,
             )
         }

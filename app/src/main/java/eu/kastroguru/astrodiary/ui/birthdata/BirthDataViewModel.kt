@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.kastroguru.astrodiary.data.db.entity.BirthDataEntity
 import eu.kastroguru.astrodiary.data.LocationCache
+import eu.kastroguru.astrodiary.data.SelectedChartStore
 import eu.kastroguru.astrodiary.data.network.GeocodingApi
 import eu.kastroguru.astrodiary.data.network.geocodingMessage
 import eu.kastroguru.astrodiary.data.network.searchPlaces
@@ -35,6 +36,7 @@ class BirthDataViewModel @Inject constructor(
     private val repository: BirthDataRepository,
     private val geocodingApi: GeocodingApi,
     private val locationCache: LocationCache,
+    private val selectedChartStore: SelectedChartStore,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -65,12 +67,25 @@ class BirthDataViewModel @Inject constructor(
         }
     }
 
+    /** Makes [id] the person every screen shows. */
+    fun choose(id: Long) = selectedChartStore.select(id)
+
+    /** The chosen person, if they were just deleted — so that undo gives the choice back too. */
+    private var deletedChoice: Long? = null
+
     fun delete(entity: BirthDataEntity) {
-        viewModelScope.launch { repository.delete(entity) }
+        viewModelScope.launch {
+            deletedChoice = entity.id.takeIf { it == selectedChartStore.selectedId.value }
+            repository.delete(entity)
+            if (selectedChartStore.selectedId.value == entity.id) selectedChartStore.clear()
+        }
     }
 
     fun restore(entity: BirthDataEntity) {
-        viewModelScope.launch { repository.insert(entity) }
+        viewModelScope.launch {
+            repository.insert(entity)
+            if (deletedChoice == entity.id) selectedChartStore.select(entity.id)
+        }
     }
 
     fun searchCity(city: String, country: String) {
@@ -116,6 +131,7 @@ class BirthDataViewModel @Inject constructor(
                 city, country, timezoneId, latitude, longitude,
                 editId = editId
             )
+            if (editId == 0L) result.onSuccess { choose(it) }   // a new chart is opened, so it is chosen
             _formState.value = if (result.isSuccess) {
                 FormState.Success(result.getOrThrow())
             } else {

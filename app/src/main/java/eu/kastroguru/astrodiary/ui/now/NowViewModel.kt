@@ -1,6 +1,7 @@
 package eu.kastroguru.astrodiary.ui.now
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.skedgo.converter.TimezoneMapper
@@ -15,7 +16,14 @@ import eu.kastroguru.astrodiary.data.network.searchPlaces
 import eu.kastroguru.astrodiary.data.network.NominatimResult
 import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.domain.model.AstroData
+import eu.kastroguru.astrodiary.domain.sky.SkyCalculator
+import eu.kastroguru.astrodiary.domain.sky.SkyEvent
+import eu.kastroguru.astrodiary.domain.sky.SkyMoment
 import eu.kastroguru.astrodiary.ui.transit.TransitStep
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +49,11 @@ data class NowState(
     val geocodingResults: List<NominatimResult> = emptyList(),
     val selectedStep: TransitStep = TransitStep.DAY,
     val isLive: Boolean = true,
-    val dateLabel: String = ""
+    val dateLabel: String = "",
+    /** The sky over the place at the chosen moment, and what is special in it. */
+    val sky: SkyMoment? = null,
+    /** What comes next, soonest first. */
+    val upcoming: List<SkyEvent> = emptyList(),
 )
 
 @HiltViewModel
@@ -69,9 +81,16 @@ class NowViewModel @Inject constructor(
     var selectedTimeMs: Long = System.currentTimeMillis()
         private set
 
-    private val dateFmt = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
+    /** The clock of the chosen place: the one the person reading it lives by. */
+    private fun placeZone(): TimeZone = TimeZone.getTimeZone(_state.value.timezoneId)
+
+    // Its own ephemeris (a search moves its files about), but the calculator's lock: see SkyCalculator.
+    private val sky by lazy { SkyCalculator(astroCalculator.openEphemeris(), lock = astroCalculator) }
+    private val skyMutex = Mutex()
+    private var skyJob: Job? = null
+    private var upcomingJob: Job? = null
+    /** Where and when the list was last worked out; an hour later it is still the same list. */
+    private var upcomingKey = ""
 
     private var refreshJob: Job? = null
 
@@ -118,7 +137,7 @@ class NowViewModel @Inject constructor(
     }
 
     fun setDateTime(year: Int, month: Int, day: Int, hour: Int, minute: Int) {
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        val cal = Calendar.getInstance(placeZone()).apply {
             set(year, month - 1, day, hour, minute, 0)
             set(Calendar.MILLISECOND, 0)
         }
@@ -127,7 +146,48 @@ class NowViewModel @Inject constructor(
         calculateAt(selectedTimeMs)
     }
 
+    /** Moves the chart to the exact moment of an event from the list. */
+    fun goTo(event: SkyEvent) {
+        selectedTimeMs = event.peakMs
+        _state.value = _state.value.copy(isLive = false)
+        calculateAt(selectedTimeMs)
+    }
+
+    private fun lookAtSky(ms: Long) {
+        skyJob?.cancel()
+        skyJob = viewModelScope.launch {
+            val s = _state.value
+            val midnight = Calendar.getInstance(placeZone()).apply {
+                timeInMillis = ms
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val seen = quietly { sky.momentAt(ms, s.latitude, s.longitude, midnight) } ?: return@launch
+            _state.value = _state.value.copy(sky = seen)
+            lookAhead(ms, s.latitude, s.longitude)
+        }
+    }
+
+    private fun lookAhead(ms: Long, lat: Double, lon: Double) {
+        val key = "${ms / 21_600_000L}:$lat:$lon"
+        if (key == upcomingKey) return
+        upcomingKey = key
+        upcomingJob?.cancel()
+        upcomingJob = viewModelScope.launch {
+            val job = coroutineContext[Job]
+            val next = quietly { sky.upcoming(ms, lat, lon) { job?.isActive != false } }
+            if (next == null) upcomingKey = "" else _state.value = _state.value.copy(upcoming = next)
+        }
+    }
+
+    /** The sky is an addition to the chart: if it cannot be worked out, the chart still shows. */
+    private suspend fun <T> quietly(work: () -> T): T? = withContext(Dispatchers.Default) {
+        skyMutex.withLock {
+            try { work() } catch (e: Exception) { Log.w("NowViewModel", "Sky not available", e); null }
+        }
+    }
+
     private fun calculateAt(ms: Long) {
+        lookAtSky(ms)
         viewModelScope.launch {
             try {
                 _state.value = _state.value.copy(isLoading = true, error = null)
@@ -140,6 +200,7 @@ class NowViewModel @Inject constructor(
                     _state.value.latitude, _state.value.longitude,
                     chartDisplayPrefs.houseSystemChar
                 )
+                val dateFmt = SimpleDateFormat("d MMMM yyyy, HH:mm", Locale.getDefault()).apply { timeZone = placeZone() }
                 val label = dateFmt.format(cal.time) +
                         if (_state.value.isLive) context.getString(R.string.now_live_label) else ""
                 _state.value = _state.value.copy(astroData = data, isLoading = false, dateLabel = label)
@@ -165,7 +226,7 @@ class NowViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
-                _state.value = _state.value.copy(isLoading = false, error = e.message)
+                _state.value = _state.value.copy(isLoading = false, error = e.geocodingMessage(context))
             }
         }
     }

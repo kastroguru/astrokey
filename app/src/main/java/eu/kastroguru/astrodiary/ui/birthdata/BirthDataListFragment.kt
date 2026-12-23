@@ -42,6 +42,7 @@ class BirthDataListFragment : Fragment() {
 
         adapter = BirthDataAdapter(
             onClick = { entity ->
+                viewModel.choose(entity.id)
                 // Plain mode opens the reading; astrologer mode opens the chart data, as before.
                 val args = Bundle().apply { putLong("birthDataId", entity.id) }
                 if (readingModeStore.current == ReadingMode.PLAIN) {

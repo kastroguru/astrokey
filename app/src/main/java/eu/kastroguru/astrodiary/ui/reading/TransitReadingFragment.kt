@@ -2,6 +2,8 @@ package eu.kastroguru.astrodiary.ui.reading
 
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
@@ -17,6 +19,9 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import dagger.hilt.android.AndroidEntryPoint
+import eu.kastroguru.astrodiary.ui.export.TransitExport
+import eu.kastroguru.astrodiary.ui.export.Exportable
+import eu.kastroguru.astrodiary.ui.export.ExportDoc
 import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.databinding.FragmentTransitReadingBinding
 import eu.kastroguru.astrodiary.domain.humandesign.TransitInterpretations
@@ -41,7 +46,7 @@ import java.util.Locale
  * in the toolbar for anyone who wants it.
  */
 @AndroidEntryPoint
-class TransitReadingFragment : Fragment() {
+class TransitReadingFragment : Fragment(), Exportable {
 
     private var _binding: FragmentTransitReadingBinding? = null
     private val binding get() = _binding!!
@@ -82,14 +87,27 @@ class TransitReadingFragment : Fragment() {
         val aspects = state.aspects.filter { it.directedLon.isNaN() }.take(MAX_SHOWN)
         binding.tvEmpty.visibility = if (aspects.isEmpty() && !state.isLoading) View.VISIBLE else View.GONE
 
+        // The screen refreshes every minute; rebuilding would close the text someone is reading.
+        val shown = state.natalData?.id to aspects.map { listOf(it.transitPlanet, it.natalPlanet, it.exactDegree, it.isApplying) }
+        if (shown == shownAspects) return
+        shownAspects = shown
+
         val box = binding.container
         box.removeAllViews()
         openBody = null
         openArrow = null
-        val bulgarian = AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("bg")
         for (aspect in aspects) {
-            box.addView(card(aspect, bulgarian, state))
+            box.addView(card(aspect, state))
         }
+    }
+
+    private var shownAspects: Any? = null
+
+    override fun export(): ExportDoc? {
+        val state = viewModel.state.value
+        val person = state.natalData ?: return null
+        return TransitExport.doc(requireContext(), person, getString(R.string.pd_method_transits), state.dateLabel,
+            null, state.aspects.filter { it.directedLon.isNaN() })
     }
 
     private fun bindPersonSpinner(state: TransitUiState) {
@@ -124,30 +142,17 @@ class TransitReadingFragment : Fragment() {
      * The dates line inside the opened text is what navigates on — tapping the heading only opens
      * and closes, so a tap never takes you somewhere by surprise.
      */
-    private fun card(aspect: TransitAspect, bulgarian: Boolean, state: TransitUiState): View {
+    private fun card(aspect: TransitAspect, state: TransitUiState): View {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
-        val transitName = Planet.values().find { it.key == aspect.transitPlanet }?.localizedName(ctx) ?: ""
-        val natalName = Planet.values().find { it.key == aspect.natalPlanet }?.localizedName(ctx) ?: ""
-        val aspectName = EventAspectPhrase.aspectName(ctx, aspect.exactDegree).lowercase()
-        // "вашата Луна", "вашия Марс", "вашето Слънце" — the possessive follows the body's name.
-        val headingRes = when (PlanetGrammar.of(aspect.natalPlanet)) {
-            PlanetGrammar.Gender.FEMININE -> R.string.transit_reading_heading_f
-            PlanetGrammar.Gender.NEUTER -> R.string.transit_reading_heading_n
-            else -> R.string.transit_reading_heading_m
-        }
-        val heading = getString(headingRes, transitName, aspectName, natalName)
-        val phase = getString(
-            if (aspect.isApplying) R.string.transit_reading_building else R.string.transit_reading_fading
-        )
-        val interpretation = TransitInterpretations.getGeneral(aspect.transitPlanet, aspect.natalPlanet)
-        // The stored texts open by naming the pair, which the heading already says. Drop that lead-in.
-        val bodyText = interpretation?.let { if (bulgarian) it.second else it.first }
-            ?.replace(Regex("^(Транзит\\w*|Transit)[^:]{0,60}:\\s*"), "")
+        val heading = TransitWords.heading(ctx, aspect)
+        val phase = TransitWords.phase(ctx, aspect)
+        val bodyText = TransitWords.body(aspect.transitPlanet, aspect.natalPlanet, aspect.exactDegree)
             ?: getString(R.string.transit_reading_no_text)
 
         val arrow = TextView(ctx).apply {
             text = "▾"
+            updatePadding(left = (10 * resources.displayMetrics.density).toInt())
             setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
             textSize = 14f
         }
@@ -198,6 +203,7 @@ class TransitReadingFragment : Fragment() {
             })
             addView(body)
             setOnClickListener {
+                TransitionManager.beginDelayedTransition(binding.container, AutoTransition().setDuration(180))
                 val wasOpen = body.visibility == View.VISIBLE
                 openBody?.visibility = View.GONE
                 openArrow?.text = "▾"
@@ -226,7 +232,12 @@ class TransitReadingFragment : Fragment() {
         )
     }
 
-    override fun onDestroyView() { super.onDestroyView(); _binding = null }
+    override fun onDestroyView() {
+        super.onDestroyView()
+        shownAspects = null
+        spinnerNames = emptyList()   // the next view starts with an empty spinner
+        _binding = null
+    }
 
     private companion object { const val MAX_SHOWN = 8 }
 }

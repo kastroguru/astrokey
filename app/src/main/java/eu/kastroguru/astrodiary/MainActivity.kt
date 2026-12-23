@@ -6,6 +6,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.widget.PopupMenu
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
@@ -13,12 +14,17 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.navigation.NavController
+import androidx.navigation.navOptions
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.fragment.NavHostFragment
+import androidx.navigation.navOptions
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import eu.kastroguru.astrodiary.ui.export.Exportable
+import eu.kastroguru.astrodiary.ui.export.ExportSheet
 import eu.kastroguru.astrodiary.databinding.ActivityMainBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import eu.kastroguru.astrodiary.data.ReadingMode
@@ -33,6 +39,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var navController: NavController
+    private val exportSheet = ExportSheet(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,10 +77,20 @@ class MainActivity : AppCompatActivity() {
             when {
                 !languagePicked -> R.id.languagePickerFragment
                 !readingModeStore.isChosen -> R.id.readingModePickerFragment
-                else -> R.id.birthDataListFragment
+                else -> R.id.nowFragment   // the app always opens on the current sky
             }
         )
+        // The only setGraph: the layout names no graph, so this one restores the screen the person was
+        // on when the activity is recreated (rotation, dark mode, a new language, a killed process).
         navController.setGraph(graph, null)
+        // …except on the first-run pickers: choosing a language recreates the activity on purpose, and
+        // then the next step is the one computed above.
+        val restored = navController.currentDestination?.id
+        if (restored in PICKERS && restored != graph.startDestinationId) {
+            navController.navigate(graph.startDestinationId, null, navOptions {
+                popUpTo(navController.graph.id) { inclusive = true }
+            })
+        }
 
         val appBarConfiguration = AppBarConfiguration(
             setOf(
@@ -93,7 +110,13 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNavigation.setOnItemSelectedListener { item ->
             if (item.itemId == R.id.transitFragment && readingModeStore.current == ReadingMode.PLAIN) {
                 if (navController.currentDestination?.id != R.id.transitReadingFragment) {
-                    navController.navigate(R.id.transitReadingFragment)
+                    // Opened as a tab, exactly as NavigationUI opens the others. A plain navigate()
+                    // put it on top of the current tab, which then kept showing it when tapped.
+                    navController.navigate(R.id.transitReadingFragment, null, navOptions {
+                        launchSingleTop = true
+                        restoreState = true
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    })
                 }
                 true
             } else {
@@ -102,8 +125,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         navController.addOnDestinationChangedListener { _, destination, arguments ->
-            val isPickerScreen = destination.id == R.id.languagePickerFragment ||
-                destination.id == R.id.readingModePickerFragment
+            val isPickerScreen = destination.id in PICKERS
             binding.toolbar.visibility = if (isPickerScreen) View.GONE else View.VISIBLE
             binding.bottomNavigation.visibility = if (isPickerScreen) View.GONE else View.VISIBLE
 
@@ -183,6 +205,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.action_share)?.isVisible = navController.currentDestination?.id in SHAREABLE
         menu.findItem(R.id.action_help)?.isVisible = helpTextRes != null
         menu.findItem(R.id.action_chart)?.apply {
             isVisible = chartToggleAction != null
@@ -204,6 +227,14 @@ class MainActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == R.id.action_chart) {
             chartToggleAction?.invoke()
+            return true
+        }
+        if (item.itemId == R.id.action_share) {
+            val screen = supportFragmentManager.findFragmentById(R.id.nav_host_fragment)
+                ?.childFragmentManager?.primaryNavigationFragment as? Exportable
+            val doc = screen?.export()
+            if (doc != null) exportSheet.show(doc)
+            else Toast.makeText(this, R.string.export_not_ready, Toast.LENGTH_SHORT).show()
             return true
         }
         if (item.itemId == R.id.action_help) {
@@ -229,13 +260,6 @@ class MainActivity : AppCompatActivity() {
                         R.id.legalFragment,
                         bundleOf(LegalFragment.ARG_TYPE to LegalFragment.TYPE_GDPR)
                     )
-                    // AGPL-3.0: пълният изходен код на приложението е публично достъпен
-                    R.id.action_source_code -> startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://github.com/kastroguru/astrokey")
-                        )
-                    )
                 }
                 true
             }
@@ -247,5 +271,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSupportNavigateUp(): Boolean {
         return navController.navigateUp() || super.onSupportNavigateUp()
+    }
+
+    private companion object {
+        val PICKERS = setOf(R.id.languagePickerFragment, R.id.readingModePickerFragment)
+
+        /** Destinations whose fragment is [Exportable]. */
+        val SHAREABLE = setOf(R.id.humanDesignFragment, R.id.chartFragment, R.id.chartReadingFragment,
+            R.id.transitFragment, R.id.transitReadingFragment, R.id.nowFragment,
+            R.id.eventChartFragment, R.id.synastryFragment)
     }
 }

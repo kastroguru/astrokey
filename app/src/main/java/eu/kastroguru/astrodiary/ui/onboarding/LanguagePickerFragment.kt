@@ -45,7 +45,7 @@ class LanguagePickerFragment : Fragment() {
             // Locale unchanged — no activity recreate will happen, navigate manually.
             findNavController().navigate(R.id.action_languagePickerFragment_to_readingModePickerFragment)
         } else {
-            // Locale changed — activity recreates; MainActivity routes to birthDataListFragment.
+            // Locale changed — activity recreates; MainActivity routes to the next screen.
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
         }
     }

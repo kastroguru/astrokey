@@ -76,6 +76,7 @@ class EventFormFragment : Fragment() {
 
         editId = arguments?.getLong("eventId") ?: 0L
         val isEdit = editId > 0L
+        if (!isEdit) pendingPersonId = viewModel.chosenPersonId   // a new event starts on the app-wide person
 
         // Populate the person dropdown from the natal charts; keep it in sync if charts change.
         viewLifecycleOwner.lifecycleScope.launch {

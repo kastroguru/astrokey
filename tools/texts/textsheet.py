@@ -40,6 +40,7 @@ Escapes: Kotlin literals here use no raw strings and no concatenation (verified)
 """
 import argparse
 import csv
+import collections
 import glob
 import hashlib
 import os
@@ -229,6 +230,8 @@ def extract_csv():
         rel = os.path.relpath(path, ROOT)
         with open(path, encoding="utf-8") as fh:
             reader = csv.DictReader(fh)
+            if "planet" not in (reader.fieldnames or []):
+                continue    # synastry texts have their own round trip: tools/synastry/texts.py
             keys = PLACEMENT_KEYS if "sign" in (reader.fieldnames or []) else CHAIN_KEYS
             kind = "placement" if keys is PLACEMENT_KEYS else "chain"
             for r in reader:
@@ -252,6 +255,12 @@ def collect():
         r["label"] = lab
         r["app_key"] = (csv_key(r["kind"], r["key"]) if r["kind"] != "kotlin"
                         else app_key(r["source"], r["context"], r["key"]))
+    # Several literals can sit under one code key (the fields of one object). Their English text tells
+    # them apart; the key only has to be unique inside one workbook, the hashes guard the way back.
+    count = collections.Counter(r["app_key"] for r in rows)
+    for r in rows:
+        if count[r["app_key"]] > 1:
+            r["app_key"] += "#" + (r["en_hash"] or r["bg_hash"])[:6]
     keys = [r["app_key"] for r in rows]
     if len(set(keys)) != len(keys):
         seen, bad = set(), []

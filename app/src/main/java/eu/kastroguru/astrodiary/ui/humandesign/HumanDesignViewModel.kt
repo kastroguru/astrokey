@@ -43,6 +43,9 @@ class HumanDesignViewModel @Inject constructor(
     private val selectedChartStore: SelectedChartStore,
 ) : ViewModel() {
 
+    /** Which page of the sliding menu is open; survives rotation. */
+    var tab: HdTab = HdTab.CHART
+
     private val _state = MutableStateFlow(HumanDesignUiState())
     val state: StateFlow<HumanDesignUiState> = _state.asStateFlow()
 
@@ -54,14 +57,19 @@ class HumanDesignViewModel @Inject constructor(
                     _state.value = _state.value.copy(allBirthData = list)
                     if (list.isEmpty()) return@collect
                     val wanted = list.find { it.id == id } ?: list.first()
-                    if (_state.value.selected?.id != wanted.id || _state.value.chart == null) select(wanted)
-                    if (wanted.id != id) selectedChartStore.select(wanted.id)
+                    if (_state.value.selected?.id != wanted.id || _state.value.chart == null) show(wanted)
+                    // Same rule as TransitViewModel: never store a fallback over an existing choice.
+                    if (id == null) selectedChartStore.select(wanted.id)
                 }
         }
     }
 
     fun select(entity: BirthDataEntity) {
         selectedChartStore.select(entity.id)
+        show(entity)
+    }
+
+    private fun show(entity: BirthDataEntity) {
         // The partner belongs to the previous person's comparison — drop it rather than showing a
         // connection chart nobody asked for.
         _state.value = _state.value.copy(

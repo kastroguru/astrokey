@@ -73,8 +73,10 @@
     <string name="strip_label_natal">Натал</string>
     <string name="active_aspects">Активни аспекти</string>
     <string name="refresh_now">↻ Сега</string>
-    <string name="now_live_label"> (сега)</string>
+    <string name="now_live_label">\u0020(сега)</string>
     <string name="pd_method_transits">Транзити</string>
+    <string name="method_transit_wheel">Транзити – кръг</string>
+    <string name="method_transit_strip">Транзити – лента</string>
     <string name="pd_method_directions">Примарни дирекции</string>
     <string name="legend_directed_aspects">Дирекции на %1$s</string>
     <string name="source_code">Изходен код (AGPL-3.0)</string>
@@ -169,11 +171,11 @@
     <string name="hd_type_mg">Манифестиращ Генератор</string>
     <string name="hd_type_projector">Проектор</string>
     <string name="hd_type_reflector">Рефлектор</string>
-    <string name="hd_strategy_manifestor">Стратегия: Информирай преди да действаш</string>
-    <string name="hd_strategy_generator">Стратегия: Изчакай и откликни</string>
-    <string name="hd_strategy_mg">Стратегия: Откликни, после информирай</string>
-    <string name="hd_strategy_projector">Стратегия: Изчакай поканата</string>
-    <string name="hd_strategy_reflector">Стратегия: Изчакай лунен цикъл (28 дни)</string>
+    <string name="hd_strategy_manifestor">Кажете, преди да действате</string>
+    <string name="hd_strategy_generator">Изчакайте и откликнете</string>
+    <string name="hd_strategy_mg">Откликнете, после кажете</string>
+    <string name="hd_strategy_projector">Изчакайте поканата</string>
+    <string name="hd_strategy_reflector">Изчакайте лунен цикъл (28 дни)</string>
     <string name="hd_auth_emotional">Емоционален (Слънчев сплит)</string>
     <string name="hd_auth_sacral">Сакрален</string>
     <string name="hd_auth_splenic">Спленичен</string>
@@ -325,20 +327,23 @@
     <string name="help_birth_data_list">Хората, чиито карти пазите. Натиснете +, за да добавите някого — може да са колкото поискате: за вас, за близки или за клиенти. Натиснете човек, за да отворите картата му; плъзнете го наляво, за да го редактирате или изтриете. Когото изберете тук, остава избран и на другите екрани.</string>
     <string name="help_birth_data_form">Въведете датата, часа и мястото на раждане. Часът е важен: от него зависят Асцендентът и домовете, така че един час разлика променя картата. Напишете града и натиснете „Търси град“ — така се попълват координатите и часовата зона.</string>
     <string name="help_birth_data_detail">Колелото на този човек и рождените данни под него. „Куспиди на домовете“ са границите на дванадесетте дома — областите на живота, на които се дели картата. Натиснете колелото или „Хороскоп“, за да го видите на цял екран.</string>
-    <string name="help_chart">Колелото на небето в този момент. Цветният пръстен отвън са дванадесетте знака; номерираните сектори вътре са домовете; символите са планетите там, където са стояли. Линиите през средата са аспектите — ъглите между планетите. Таблицата отдолу казва същото с числа.</string>
+    <string name="help_chart">Колелото на небето в този момент. Цветният пръстен отвън са дванадесетте знака; номерираните сектори вътре са домовете; символите са планетите там, където са стояли. Линиите през средата са аспектите — ъглите между планетите. Таблицата отдолу казва същото с числа. Стрелката в лентата горе прави PDF с текстовете или картинка, която да споделите или запазите.</string>
     <string name="help_planet_table">Къде е стояла всяка планета: в кой знак, на колко градуса и в кой дом. „Дост.“ е достойнство — доколко планетата се чувства добре в този знак. Решетката най-долу показва кои планети образуват аспекти помежду си.</string>
     <string name="help_event_list">Вашият дневник. Всяко записано събитие пази небето от онзи момент, за да можете после да погледнете какво е ставало горе. Всяко квадратче показва най-точния аспект тогава — или вашата снимка, ако сте качили — а отдолу слънчевия и лунния знак, мястото и датата. С двете падащи менюта стеснявате списъка до един човек или един таг.</string>
     <string name="help_event_form">Запишете нещо случило се: какво, кога и къде. Ако го свържете с личност, събитието се връзва с нейната карта; снимка замества рисунката в галерията. Таговете са ваши думи, разделени със запетая.</string>
     <string name="help_event_detail">Всичко, което сте запазили за това събитие, плюс какво е правило небето в онзи момент, казано с думи. „Хороскоп“ и „Таблица“ отварят пълната карта за точното време.</string>
-    <string name="help_now">Небето в този момент над мястото, което сте задали. Със стрелките местите времето напред и назад — по час, ден или седмица — а бутонът „сега“ ви връща в настоящия момент.</string>
-    <string name="help_transits">Къде са планетите днес спрямо рождената карта, която избирате най-горе. Списъкът отдолу показва аспектите, които действат в момента, с това колко са точни и дали още се засилват, или вече отслабват. Натиснете ред, за да видите обяснението и датите. От падащото меню се минава и към примарните дирекции — по-бавна техника, която движи цялата карта напред през живота.</string>
+    <string name="help_now">Небето над мястото, което сте задали, нарисувано за точния момент: височината на Слънцето, фазата на Луната и планетите, които са над хоризонта. Под него е картата за същия момент. Със стрелките местите времето — по час, ден или седмица — а бутонът „сега“ ви връща. Под стрелките е онова, което е особено в небето сега, и онова, което предстои; натиснете събитие, за да преместите картата в неговия момент и да видите как изглежда. Стрелката в лентата горе прави PDF с текстовете или картинка, която да споделите или запазите.</string>
+    <string name="help_transits">Къде са планетите днес спрямо рождената карта, която избирате най-горе. Списъкът отдолу показва аспектите, които действат в момента, с това колко са точни и дали още се засилват, или вече отслабват. Натиснете ред, за да видите обяснението и датите. От падащото меню се минава и към примарните дирекции — по-бавна техника, която движи цялата карта напред през живота. Стрелката в лентата горе прави PDF с текстовете или картинка, която да споделите или запазите.</string>
     <string name="help_aspect_detail">Какво означава тази конкретна среща между две планети и кога има значение: денят, в който влиза в сила, денят, в който е точна, и денят, в който отслабва. Бавните планети често правят един и същ аспект три пъти, защото се връщат назад над същия градус — тогава темата се повтаря.</string>
-    <string name="help_human_design">Бодиграфът, направен от същите рождени данни. Фигурите са центрове, линиите между тях са канали. Отдолу е обобщението — тип, стратегия, авторитет, профил, дефиниция — а след него секциите, които разчитат картата: какво е живо днес, къде отвореното ви обуславя, какво търсите в другите, четирите стрелки (как приемате и какво ви движи), как да гледате този човек, ако е дете, и свързваща карта с втори човек по ваш избор.</string>
+    <string name="help_human_design">Менюто над картата се плъзга настрани: вашият тип с пример от живота, четирите стрелки, гейтовете ви, раните и какво ги лекува, пътят през единайсет планети, днешният ден и вие с друг човек. Под „Картата“ е бодиграфът, направен от същите рождени данни. Фигурите са центрове, линиите между тях са канали; натиснете център или гейт, за да прочетете за него. До фигурата са планетите: вляво дизайнът, вдясно личността. Историите са измислени примери. Стрелката в лентата горе прави PDF с текстовете или картинка, която да споделите или запазите.</string>
     <string name="help_settings">Език, домовата система, по която се дели картата, кои тела се броят при изчисляване на аспектите, резервно копие на всички карти и събития във файл, който пазите вие, и внасяне на карти, които вече имате от astro.com.</string>
 
     <string name="aspect_graph_title">Колко е силен във времето</string>
     <string name="aspect_graph_now">сега</string>
-    <string name="aspect_graph_caption">1 значи точен аспект, 0 — извън обхват. Отделните хълмове са отделни периоди на активност: бавна планета може да излезе и да се върне месеци по-късно, минавайки ретроградно над същия градус.</string>
+    <string name="aspect_window_orb">Орбисът е %1$d°: началото и краят са дните, в които планетата влиза в него и излиза от него.</string>
+    <string name="aspect_period">%1$d.  %2$s – %3$s</string>
+    <string name="aspect_period_exact"> · точен %1$s</string>
+    <string name="aspect_graph_caption">1 значи точен аспект, 0 — извън обхват. Над върховете е денят, в който аспектът е точен, а под линията — дните, в които започва и свършва. Отделните хълмове са отделни периоди на активност: бавна планета може да излезе и да се върне месеци по-късно, минавайки ретроградно над същия градус.</string>
 
     <!-- Първо пускане: колко астрология да се показва -->
     <string name="mode_question">Разчитате ли астрологични карти?</string>
@@ -364,7 +369,7 @@
     <string name="reading_in_sign">%1$s в %2$s</string>
     <string name="reading_in_house">%1$d дом</string>
     <string name="reading_ruler_in_house">владетелят %1$s е в %2$d дом</string>
-    <string name="help_chart_reading">Цялата карта, казана с думи. Първо позициите, в които хората се разпознават — Слънце, Луна и Асцендент — а после всяка планета поред: какво прави, в коя част от живота работи и къде тази част всъщност се решава. Натиснете иконата с колелото в лентата горе, за да видите самата карта.</string>
+    <string name="help_chart_reading">Цялата карта, казана с думи. Първо позициите, в които хората се разпознават — Слънце, Луна и Асцендент — а после всяка планета поред: какво прави, в коя част от живота работи и къде тази част всъщност се решава. Натиснете иконата с колелото в лентата горе, за да видите самата карта. Стрелката в лентата горе прави PDF с текстовете или картинка, която да споделите или запазите.</string>
 
     <!-- Текущите транзити, с думи -->
     <string name="transit_reading_title">Какво ви влияе</string>
@@ -377,9 +382,10 @@
     <string name="transit_reading_tap_for_dates">Натиснете, за да видите кога е започнало, кога е точно и кога отслабва.</string>
     <string name="transit_reading_none">В момента нищо не е достатъчно близо, за да се брои. Върнете се след няколко дни.</string>
     <string name="transit_reading_no_text">В момента тези две са в контакт.</string>
-    <string name="help_transit_reading">Какво прави небето днес с картата на избрания човек, подредено по сила. Тук нарочно няма какво да се настройва — това са контактите, които действат в момента. Натиснете някой, за да видите кога е започнал, кога е точен и кога отслабва. Пълният екран с аспектариума и управлението на датата е зад иконата с колелото горе.</string>
+    <string name="help_transit_reading">Какво прави небето днес с картата на избрания човек, подредено по сила. Тук нарочно няма какво да се настройва — това са контактите, които действат в момента. Натиснете някой, за да видите кога е започнал, кога е точен и кога отслабва. Пълният екран с аспектариума и управлението на датата е зад иконата с колелото горе. Стрелката в лентата горе прави PDF с текстовете или картинка, която да споделите или запазите.</string>
     <string name="about_section_title">За приложението</string>
     <string name="app_version">Версия %1$s (%2$d)</string>
+    <string name="about_licence_notice">© Krasen Dimkov (Kastro Guru). Изчисленията използват Swiss Ephemeris © Astrodienst AG. Астро Ключ е свободен софтуер под лиценз GNU AGPL v3 и се предоставя без каквато и да е гаранция. Лицензът и пълният изходен код:</string>
 
     <!-- Синастрия: какво върви между двама души -->
     <string name="synastry_title">Какво върви между вас</string>
@@ -404,4 +410,115 @@
     <string name="synastry_by_ruler_angle">владетелят на асцендента му</string>
     <string name="synastry_group_cusp_miss">Какво търсите и не намирате</string>
     <string name="synastry_group_point_miss">Какво ще правите сами</string>
+
+    <!-- The sky behind the Now chart -->
+    <string name="edit_location">Смяна на мястото</string>
+    <string name="step_back">Една стъпка назад</string>
+    <string name="step_forward">Една стъпка напред</string>
+    <string name="sky_night">Нощ</string>
+    <string name="sky_dawn">Зазоряване</string>
+    <string name="sky_sunrise">Изгрев</string>
+    <string name="sky_day">Ден</string>
+    <string name="sky_sunset">Залез</string>
+    <string name="sky_dusk">Здрач</string>
+    <string name="sky_sun_times">Изгрев %1$s  ·  залез %2$s</string>
+    <string name="sky_polar_day">Днес Слънцето не залязва</string>
+    <string name="sky_polar_night">Днес Слънцето не изгрява</string>
+    <string name="sky_now_title">В небето сега</string>
+    <string name="sky_next_title">Предстои</string>
+    <string name="sky_next_hint">Натиснете събитие, за да преместите картата в неговия момент.</string>
+    <string name="sky_play_again">Натиснете, за да го видите пак</string>
+    <string name="sky_not_seen_here">Не се вижда от %1$s</string>
+    <string name="sky_seen_here">Вижда се от %1$s, закрити до %2$d%%</string>
+    <string name="sky_seen_here_plain">Вижда се от %1$s</string>
+    <string name="sky_solar_total">Пълно слънчево затъмнение</string>
+    <string name="sky_solar_annular">Пръстеновидно слънчево затъмнение</string>
+    <string name="sky_solar_partial">Частично слънчево затъмнение</string>
+    <string name="sky_lunar_total">Пълно лунно затъмнение</string>
+    <string name="sky_lunar_partial">Частично лунно затъмнение</string>
+    <string name="sky_lunar_penumbral">Полусенчесто лунно затъмнение</string>
+    <string name="sky_morning_first">%1$s: първа зора след Слънцето</string>
+    <string name="sky_morning_last">%1$s: последна сутрин</string>
+    <string name="sky_evening_first">%1$s: първа вечер</string>
+    <string name="sky_evening_last">%1$s: последна вечер</string>
+    <string name="sky_conjunction">%1$s и %2$s една до друга</string>
+    <string name="sky_moon_meets">Луната до %1$s</string>
+    <string name="sky_retro_begins">%1$s тръгва назад в %2$s</string>
+    <string name="sky_retro_ends">%1$s тръгва напред в %2$s</string>
+    <string name="sky_new_moon">Новолуние в %1$s</string>
+    <string name="sky_full_moon">Пълнолуние в %1$s</string>
+    <string name="sky_equinox">Равноденствие</string>
+    <string name="sky_solstice">Слънцестоене</string>
+    <string name="sky_ingress">Слънцето влиза в %1$s</string>
+
+    <!-- Wheel: the position of a tapped planet -->
+    <string name="wheel_house">%1$d дом</string>
+
+    <!-- Sharing, and the Human Design summary -->
+    <string name="export_title">Споделяне и запазване</string>
+    <string name="export_share_pdf">Сподели като PDF, с текстовете</string>
+    <string name="export_share_image">Сподели като картинка</string>
+    <string name="export_save_pdf">Запази PDF във файл</string>
+    <string name="export_save_image">Запази картинката във файл</string>
+    <string name="export_saved">Запазено</string>
+    <string name="export_failed">Файлът не можа да се създаде. Опитайте пак.</string>
+    <string name="export_not_ready">Още се изчислява. Опитайте след малко.</string>
+    <string name="export_reading">Разчитане на картата</string>
+    <string name="export_ranked">От най-силния към най-слабия</string>
+    <string name="hd_heart_short">Сърце</string>
+    <string name="hd_strategy">Стратегия</string>
+    <string name="hd_not_self">Когато се отклоните</string>
+    <string name="hd_not_self_manifestor">Гняв</string>
+    <string name="hd_not_self_generator">Раздразнение</string>
+    <string name="hd_not_self_mg">Раздразнение и гняв</string>
+    <string name="hd_not_self_projector">Горчивина</string>
+    <string name="hd_not_self_reflector">Разочарование</string>
+    <string name="hd_cross">Кръст на въплъщението</string>
+    <string name="hd_cross_right">Десен ъгъл</string>
+    <string name="hd_cross_juxtaposition">Съпоставяне</string>
+    <string name="hd_cross_left">Ляв ъгъл</string>
+    <string name="hd_body_earth">Земя</string>
+    <string name="hd_body_north_node">Северен възел</string>
+    <string name="hd_center_defined">дефиниран</string>
+    <string name="hd_center_open">отворен</string>
+    <string name="birth_data_tab">Карти</string>
+    <string name="synastry_score">Резултат</string>
+    <string name="synastry_out_of_hundred">%1$d от 100</string>
+    <string name="hd_tab_chart">Картата</string>
+    <string name="hd_tab_type">Типът</string>
+    <string name="hd_tab_arrows">Стрелки</string>
+    <string name="hd_tab_gates">Гейтове</string>
+    <string name="hd_tab_wounds">Рани</string>
+    <string name="hd_tab_path">Пътят</string>
+    <string name="hd_tab_today">Днес</string>
+    <string name="hd_tab_two">Двама</string>
+    <string name="hd_story">Пример от живота</string>
+    <string name="hd_story_note">Измислена история, не е за истински човек.</string>
+    <string name="hd_ask_who">Кой е този човек</string>
+    <string name="hd_ask_resistance">Защо животът ви се опъва</string>
+    <string name="hd_ask_off">Когато сте извън пътя си</string>
+    <string name="hd_ask_secret">Тайната на онова, което работи</string>
+    <string name="hd_ask_reward">Какво получавате в замяна</string>
+    <string name="hd_type_questions">Въпросите за вашия тип</string>
+    <string name="hd_portrait">Вие в един портрет</string>
+    <string name="hd_mind">Ум</string>
+    <string name="hd_view">Поглед</string>
+    <string name="hd_body_arrow">Мозък и тяло</string>
+    <string name="hd_surroundings">Среда</string>
+    <string name="hd_weak_side">Когато то ви води</string>
+    <string name="hd_talent">Когато го познавате</string>
+    <string name="hd_wound">Старата болка</string>
+    <string name="hd_wound_how">Как се усеща</string>
+    <string name="hd_wound_heal">Какво я лекува: %1$s</string>
+    <string name="hd_wound_talent">Талантът зад нея</string>
+    <string name="hd_reaction">Как реагирате, когато ви заболи</string>
+    <string name="hd_questions">Попитайте се</string>
+    <string name="hd_mars_design">Марс в дизайна</string>
+    <string name="hd_mars_personality">Марс в личността</string>
+    <string name="hd_line_how">Линия %1$d: %2$s</string>
+    <string name="hd_onward">Към следващата спирка</string>
+    <string name="hd_path_view">Пътят през единайсет планети от вашата карта. Натиснете спирка, за да прочетете за нея.</string>
+    <string name="hd_gate_short">Гейт</string>
+    <string name="hd_code_note">P е личността, бронзова в картата: ум, после поглед. D е дизайнът, лилав в картата: тяло, после среда. L е стрелка наляво, R — надясно.</string>
+    <string name="hd_two_needs_another">Добавете втори човек в „Карти“ и тук ще видите какво се случва между вас.</string>
 </resources>

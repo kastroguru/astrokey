@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/nav_graph"
-    app:startDestination="@id/birthDataListFragment">
+    app:startDestination="@id/nowFragment">
 
     <!-- Reading mode picker (first-run only, right after the language) -->
     <fragment
@@ -13,8 +13,8 @@
         tools:layout="@layout/fragment_reading_mode_picker">
 
         <action
-            android:id="@+id/action_readingModePickerFragment_to_birthDataListFragment"
-            app:destination="@id/birthDataListFragment"
+            android:id="@+id/action_readingModePickerFragment_to_nowFragment"
+            app:destination="@id/nowFragment"
             app:popUpTo="@id/readingModePickerFragment"
             app:popUpToInclusive="true" />
     </fragment>

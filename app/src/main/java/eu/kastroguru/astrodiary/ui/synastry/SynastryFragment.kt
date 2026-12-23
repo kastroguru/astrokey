@@ -20,6 +20,9 @@ import eu.kastroguru.astrodiary.databinding.FragmentSynastryBinding
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.synastry.Resonance
 import eu.kastroguru.astrodiary.ui.chart.localizedName
+import eu.kastroguru.astrodiary.ui.export.ExportDoc
+import eu.kastroguru.astrodiary.ui.export.ExportSection
+import eu.kastroguru.astrodiary.ui.export.Exportable
 import kotlinx.coroutines.launch
 
 /**
@@ -31,7 +34,7 @@ import kotlinx.coroutines.launch
  * grey type, so the score stays checkable without the reading turning back into astrology.
  */
 @AndroidEntryPoint
-class SynastryFragment : Fragment() {
+class SynastryFragment : Fragment(), Exportable {
 
     private var _binding: FragmentSynastryBinding? = null
     private val binding get() = _binding!!
@@ -123,14 +126,7 @@ class SynastryFragment : Fragment() {
                 group = card.group
                 binding.container.addView(
                     groupHeading(
-                        getString(
-                            when (group) {
-                                SynastryViewModel.Group.CUSP_MET -> R.string.synastry_group_cusp
-                                SynastryViewModel.Group.POINT_MET -> R.string.synastry_group_point
-                                SynastryViewModel.Group.CUSP_MISS -> R.string.synastry_group_cusp_miss
-                                SynastryViewModel.Group.POINT_MISS -> R.string.synastry_group_point_miss
-                            }
-                        )
+                        groupName(card.group)
                     )
                 )
             }
@@ -141,6 +137,39 @@ class SynastryFragment : Fragment() {
                 )
             )
         }
+    }
+
+    private fun groupName(group: SynastryViewModel.Group): String = getString(
+        when (group) {
+            SynastryViewModel.Group.CUSP_MET -> R.string.synastry_group_cusp
+            SynastryViewModel.Group.POINT_MET -> R.string.synastry_group_point
+            SynastryViewModel.Group.CUSP_MISS -> R.string.synastry_group_cusp_miss
+            SynastryViewModel.Group.POINT_MISS -> R.string.synastry_group_point_miss
+        }
+    )
+
+    /** The score and every card, in the order of the screen. Null until a partner is picked. */
+    override fun export(): ExportDoc? {
+        val state = viewModel.state.value
+        val person = state.person ?: return null
+        val partner = state.partner ?: return null
+        if (state.cards.isEmpty()) return null
+        return ExportDoc(
+            title = "${person.name} + ${partner.name}",
+            subtitle = getString(R.string.synastry_title),
+            fileName = "${person.name} + ${partner.name}",
+            picture = null,
+            facts = listOf(
+                getString(R.string.synastry_score) to getString(R.string.synastry_out_of_hundred, state.score),
+                person.name to state.scoreForPerson.toString(),
+                partner.name to state.scoreForPartner.toString(),
+            ),
+            sections = listOfNotNull(viewModel.bandFor(state.score)?.let {
+                ExportSection(getString(R.string.synastry_score), null, listOf("" to it.pick()))
+            }) + state.cards.groupBy { it.group }.map { (group, cards) ->
+                ExportSection(groupName(group), null, cards.map { it.card.title.pick() to it.card.body.pick() })
+            },
+        )
     }
 
     private fun eu.kastroguru.astrodiary.domain.interpretation.Bilingual.pick(): String =
@@ -212,6 +241,7 @@ class SynastryFragment : Fragment() {
 
         val arrow = TextView(ctx).apply {
             text = "▾"
+            updatePadding(left = (10 * resources.displayMetrics.density).toInt())
             setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
             textSize = 14f
         }
