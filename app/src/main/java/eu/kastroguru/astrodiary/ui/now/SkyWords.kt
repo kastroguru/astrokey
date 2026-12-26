@@ -1,8 +1,9 @@
 package eu.kastroguru.astrodiary.ui.now
 
+import eu.kastroguru.astrodiary.data.longDatePattern
 import android.content.Context
-import androidx.appcompat.app.AppCompatDelegate
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.AppText
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import eu.kastroguru.astrodiary.domain.sky.EclipseType
@@ -71,7 +72,7 @@ internal class SkyWords(private val context: Context, private val city: String, 
 
     /** "2 август 2027, 12:14" and, for an eclipse, whether it can be seen from here. */
     fun whenAndWhere(e: SkyEvent): String {
-        val date = format("d MMMM yyyy, HH:mm", e.peakMs)
+        val date = format(longDatePattern() + ", HH:mm", e.peakMs)
         val eclipse = e.kind == SkyEventKind.SOLAR_ECLIPSE || e.kind == SkyEventKind.LUNAR_ECLIPSE
         if (!eclipse) return date
         val seen = when {
@@ -83,10 +84,7 @@ internal class SkyWords(private val context: Context, private val city: String, 
         return "$date  ·  $seen"
     }
 
-    fun text(e: SkyEvent): String {
-        val both = SkyEventTexts.of(e)
-        return if (AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("bg")) both.bg else both.en
-    }
+    fun text(e: SkyEvent): String = AppText.of(SkyEventTexts.of(e))
 
     private fun body(key: String?) = Planet.values().firstOrNull { it.key == key }?.localizedName(context).orEmpty()
     private fun sign(e: SkyEvent) = e.signIndex?.let { ZodiacSign.fromId(it + 1).localizedName(context) }.orEmpty()

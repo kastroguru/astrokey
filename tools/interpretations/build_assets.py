@@ -149,6 +149,9 @@ def ban_astrology(text, lang):
     flags = 0 if lang == "bg" else re.IGNORECASE
     return [p for p in patterns if re.search(p, text, flags)]
 
+INFORMAL_BG = re.compile(r"\b(ти|теб|тебе|твой|твоя|твоят|твоята|твоето|твоите|[а-я]{3,}(?:аш|еш|иш|яш))\b", re.I)
+
+
 def validate_synastry(resonance, cusp):
     """The two synastry grids: the usual hygiene, plus the no-astrology rule, plus the titles.
 
@@ -215,6 +218,11 @@ def validate_synastry(resonance, cusp):
         for w in RUSSIANISMS + GENDERED_BG:
             if w in r["bg"]:
                 problems.append("„%s“ в български текст: %s…" % (w, r["bg"][:60]))
+        # Обръщението е „вие“; „ти“ остава само в цитирана реч.
+        plain = re.sub("„[^“]*“", " ", r["title_bg"] + ". " + r["bg"])
+        hit = INFORMAL_BG.search(plain)
+        if hit:
+            problems.append("обръщение на „ти“ („%s“): %s…" % (hit.group(0), r["bg"][:60]))
     return problems
 
 

@@ -1,80 +1,74 @@
 package eu.kastroguru.astrodiary.ui.settings
 
-import android.app.AlertDialog
 import android.app.Dialog
 import android.os.Bundle
 import android.view.View
-import android.widget.EditText
-import android.widget.TextView
-import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import eu.kastroguru.astrodiary.R
-import eu.kastroguru.astrodiary.data.aaf.AafParser
-import eu.kastroguru.astrodiary.data.repository.BirthDataRepository
+import eu.kastroguru.astrodiary.databinding.DialogAstrocomImportBinding
+import eu.kastroguru.astrodiary.ui.settings.AstroComImportViewModel.State
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class AstroComImportDialog : DialogFragment() {
 
-    @Inject lateinit var repository: BirthDataRepository
+    private val viewModel: AstroComImportViewModel by viewModels()
+    private lateinit var binding: DialogAstrocomImportBinding
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Started means shown, and the buttons exist only in a dialog that is shown
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.state.collect(::render) } }
+    }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val view = layoutInflater.inflate(R.layout.dialog_astrocom_import, null)
-        val etAafData = view.findViewById<EditText>(R.id.etAafData)
-        val layoutProgress = view.findViewById<View>(R.id.layoutProgress)
-        val tvProgress = view.findViewById<TextView>(R.id.tvProgress)
-
-        val dialog = MaterialAlertDialogBuilder(requireContext())
+        binding = DialogAstrocomImportBinding.inflate(layoutInflater)
+        return MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.import_astrocom_title)
-            .setView(view)
+            .setView(binding.root)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.import_btn, null)
             .create()
+    }
 
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val text = etAafData.text.toString()
-                val entries = AafParser.parse(text)
-                if (entries.isEmpty()) {
-                    etAafData.error = getString(R.string.import_no_data)
-                    return@setOnClickListener
-                }
-                etAafData.error = null
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
-                layoutProgress.visibility = View.VISIBLE
-
-                val appContext = requireContext().applicationContext
-                lifecycleScope.launch {
-                    var success = 0
-                    var failed = 0
-                    entries.forEachIndexed { i, entry ->
-                        tvProgress.text = getString(R.string.import_progress, i + 1, entries.size)
-                        val result = repository.calculateAndSave(
-                            name = entry.name,
-                            year = entry.year, month = entry.month, day = entry.day,
-                            hour = entry.hour, minutes = entry.minute,
-                            city = entry.city, country = entry.country,
-                            timezoneId = entry.timezoneId,
-                            latitude = entry.latitude, longitude = entry.longitude
-                        )
-                        if (result.isSuccess) success++ else failed++
-                    }
-
-                    dismiss()
-                    val msg = if (failed == 0)
-                        appContext.getString(R.string.import_success, success)
-                    else
-                        appContext.getString(R.string.import_partial, success, failed)
-                    Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
-                }
-            }
+    private fun render(state: State) {
+        val asking = state is State.Asking
+        val working = state is State.Working
+        isCancelable = !working
+        binding.tvInstructions.visibility = if (asking) View.VISIBLE else View.GONE
+        binding.etAafData.visibility = if (asking) View.VISIBLE else View.GONE
+        binding.layoutProgress.visibility = if (asking) View.GONE else View.VISIBLE
+        binding.progressBar.visibility = if (working) View.VISIBLE else View.GONE
+        when (state) {
+            is State.Working -> binding.tvProgress.text = getString(R.string.import_progress, state.record, state.of)
+            is State.Done -> binding.tvProgress.text = listOfNotNull(
+                getString(R.string.import_added, state.added),
+                state.skipped.takeIf { it > 0 }?.let { getString(R.string.import_skipped, it) },
+                state.refused.takeIf { it.isNotEmpty() }?.let { getString(R.string.import_refused, it.size, it.joinToString(limit = 12)) },
+            ).joinToString("\n\n")
+            is State.Asking -> Unit
         }
 
-        return dialog
+        val dialog = dialog as AlertDialog
+        val import = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val close = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        import.isEnabled = !working
+        close.isEnabled = !working
+        close.visibility = if (state is State.Done) View.GONE else View.VISIBLE
+        import.setText(if (state is State.Done) R.string.ok else R.string.import_btn)
+        import.setOnClickListener {
+            if (state is State.Done) dismiss()
+            else if (!viewModel.import(binding.etAafData.text.toString())) binding.etAafData.run {
+                requestFocus() // the words of an error are shown only in the field that has the focus
+                error = getString(R.string.import_no_data)
+            }
+        }
     }
 }

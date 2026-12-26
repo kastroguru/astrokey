@@ -7,6 +7,7 @@ import de.thmac.swisseph.SweConst
 import de.thmac.swisseph.SweDate
 import de.thmac.swisseph.SwissEph
 import eu.kastroguru.astrodiary.domain.model.AstroData
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.PlanetPosition
 import java.io.File
 import javax.inject.Inject
@@ -25,21 +26,22 @@ class AstroCalculator @Inject constructor(
     // Ephemeris files bundled in assets/ephe/ are extracted to filesDir/ephe/ on first launch.
     // Falls back to Moshier (built-in) for dates outside the bundled file range.
     // Chiron lives in the asteroid files (seas_*.se1). Until 1.7 those were not bundled and every
-    // Chiron silently came from the Keplerian fallback — up to 7.7° out, see ChironRepair. The
+    // Chiron silently came from the Keplerian fallback — up to 7.7° out, see PositionRepair. The
     // fallback remains only for dates outside 1200–2400.
     //
     // The Java port keeps its working state in the instance, so it is NOT thread-safe, and this
     // singleton is called from several screens at once: every method that touches it is
     // @Synchronized. A long scan takes the lock per call, so it never holds up the screen.
-    private val swe = SwissEph()
-
-    init {
-        try {
-            val epheDir = extractEphemerisFiles()
-            swe.swe_set_ephe_path(epheDir)
-            Log.i(TAG, "Swiss Ephemeris initialised from $epheDir")
-        } catch (e: Exception) {
-            Log.e(TAG, "Ephemeris init failed, falling back to Moshier: ${e.message}")
+    //
+    // Opened by the first calculation and not by the constructor: Hilt builds this object on the main
+    // thread while the app starts, and the first start copies 4 MB of ephemeris files.
+    private val swe by lazy {
+        SwissEph().apply {
+            try {
+                swe_set_ephe_path(extractEphemerisFiles())
+            } catch (e: Exception) {
+                Log.e(TAG, "Ephemeris init failed, falling back to Moshier: ${e.message}")
+            }
         }
     }
 
@@ -48,7 +50,8 @@ class AstroCalculator @Inject constructor(
      * disturb the shared one. The library also shares static state between instances, so every call
      * on it must hold this calculator's monitor.
      */
-    fun openEphemeris(): SwissEph = SwissEph().apply { swe_set_ephe_path(File(context.filesDir, "ephe").absolutePath) }
+    @Synchronized
+    fun openEphemeris(): SwissEph = SwissEph().apply { swe_set_ephe_path(extractEphemerisFiles()) }
 
     private val PLANET_IDS = listOf(
         "sun"     to SweConst.SE_SUN,
@@ -71,11 +74,10 @@ class AstroCalculator @Inject constructor(
         year: Int, month: Int, day: Int,
         hourUtc: Double,
         latitude: Double, longitude: Double,
-        houseSystem: Char = 'P'
+        houseSystem: Char = STORED_HOUSE_SYSTEM
     ): AstroData {
         val jd = julianDay(year, month, day, hourUtc)
         val T  = (jd - 2451545.0) / 36525.0
-        Log.d(TAG, "JD=$jd  T=$T  lat=$latitude  lon=$longitude")
 
         val xx  = DoubleArray(6)
         val err = StringBuffer()
@@ -93,7 +95,6 @@ class AstroCalculator @Inject constructor(
                 }
                 if (rc >= 0) {
                     planets[key] = toPlanetPosition(xx[0], xx[3])
-                    Log.d(TAG, "  $key = ${xx[0]}°  speed=${xx[3]}")
                 } else {
                     Log.w(TAG, "  $key Moshier rc=$rc → Keplerian fallback")
                     planets[key] = fallback(key, T)
@@ -104,19 +105,15 @@ class AstroCalculator @Inject constructor(
             }
         }
 
-        val cuspArr = DoubleArray(13)
-        val ascmc   = DoubleArray(10)
-        swe.swe_houses(jd, 0, latitude, longitude, houseSystem.code, cuspArr, ascmc)
-        val cusps = (1..12).map { cuspArr[it] }
-        Log.d(TAG, "  ASC=${cuspArr[1]}°  MC=${cuspArr[10]}°")
+        val houses = swe.housesAt(jd, latitude, longitude, houseSystem)
 
         val obliquity = 23.4393 - 0.013004 * T
 
         return AstroData(
             julianDay  = jd,
             obliquity  = obliquity,
-            planets    = planets.mapValues { (_, p) -> p.copy(house = planetHouse(p.absoluteDegree, cusps)) },
-            cusps      = cusps
+            planets    = planets.mapValues { (_, p) -> p.copy(house = planetHouse(p.absoluteDegree, houses.cusps)) },
+            houses     = houses
         )
     }
 
@@ -261,10 +258,11 @@ class AstroCalculator @Inject constructor(
         dir.mkdirs()
         val prefs = context.getSharedPreferences("ephe_prefs", Context.MODE_PRIVATE)
         val currentVersion = 2  // bump here when adding new .se1 files to assets/ephe/
-        if (prefs.getInt("ephe_version", 0) < currentVersion) {
-            val files = listOf(
-                "sepl_12.se1", "sepl_18.se1", "semo_12.se1", "semo_18.se1", "seas_12.se1", "seas_18.se1",
-            )
+        val files = listOf(
+            "sepl_12.se1", "sepl_18.se1", "semo_12.se1", "semo_18.se1", "seas_12.se1", "seas_18.se1",
+        )
+        // The files are looked at too: without them the library answers less exactly and says nothing.
+        if (prefs.getInt("ephe_version", 0) < currentVersion || files.any { File(dir, it).length() == 0L }) {
             var allCopied = true
             for (name in files) {
                 try {
@@ -389,6 +387,13 @@ class AstroCalculator @Inject constructor(
 
     companion object {
         /**
+         * Placidus: the system every chart and event is stored in, whatever Settings say, so that cusps
+         * 1 and 10 of a row are its Ascendant and Midheaven. A screen that shows houses asks for them in
+         * the current system.
+         */
+        const val STORED_HOUSE_SYSTEM = 'P'
+
+        /**
          * House (1–12) containing [longitude], given the 12 cusp longitudes in order.
          * A house spans [cusp, next cusp); the last house wraps across 0°. Pure — no Context — so
          * it is unit-testable directly via [AstroCalculator.planetHouse].
@@ -403,20 +408,14 @@ class AstroCalculator @Inject constructor(
         }
     }
 
-    /** Recalculates house cusps for an already-stored chart under a different house system. */
+    /** The houses alone, for a moment whose planets are already known. */
     @Synchronized
-    fun recalculateCusps(
+    fun houses(
         yearUtc: Int, monthUtc: Int, dayUtc: Int,
         hourUtc: Int, minutesUtc: Int,
         latitude: Double, longitude: Double,
         houseSystem: Char
-    ): List<Double> {
-        val jd      = julianDay(yearUtc, monthUtc, dayUtc, hourUtc + minutesUtc / 60.0)
-        val cuspArr = DoubleArray(13)
-        val ascmc   = DoubleArray(10)
-        swe.swe_houses(jd, 0, latitude, longitude, houseSystem.code, cuspArr, ascmc)
-        return (1..12).map { cuspArr[it] }
-    }
+    ): Houses = swe.housesAt(julianDay(yearUtc, monthUtc, dayUtc, hourUtc + minutesUtc / 60.0), latitude, longitude, houseSystem)
 
     private fun toPlanetPosition(longitude: Double, speed: Double = 0.0): PlanetPosition {
         val lon = normalizeAngle(longitude)
@@ -429,4 +428,12 @@ class AstroCalculator @Inject constructor(
     fun normalizeAngle(a: Double): Double {
         var x = a % 360.0; if (x < 0) x += 360.0; return x
     }
+}
+
+/** Outside the class, so that a test can ask the library without an Android context. */
+internal fun SwissEph.housesAt(jd: Double, latitude: Double, longitude: Double, houseSystem: Char): Houses {
+    val cusps = DoubleArray(13)
+    val angles = DoubleArray(10)
+    swe_houses(jd, 0, latitude, longitude, houseSystem.code, cusps, angles)
+    return Houses(cusps = (1..12).map { cusps[it] }, ascendant = angles[0], midheaven = angles[1])
 }

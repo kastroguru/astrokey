@@ -36,7 +36,8 @@ class EventListFragment : Fragment() {
     private var tags: List<String> = emptyList()
     private var persons: List<BirthDataEntity> = emptyList()
     private var selectedTags: Set<String> = emptySet()
-    private var bindingPersonSpinner = false   // guard so programmatic selection doesn't re-filter
+    /** Where the app itself has put the person list. A Spinner reports that later, just as it reports a tap. */
+    private var shownPerson = 0
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentEventListBinding.inflate(inflater, container, false)
@@ -47,6 +48,7 @@ class EventListFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         adapter = EventAdapter(
+            scope = viewLifecycleOwner.lifecycleScope,
             onClick = { entity ->
                 findNavController().navigate(
                     R.id.action_eventListFragment_to_eventDetailFragment,
@@ -82,9 +84,7 @@ class EventListFragment : Fragment() {
                 binding.buttonTags.text =
                     if (f.tags.isEmpty()) getString(R.string.filter_tags)
                     else getString(R.string.filter_tags_count, f.tags.size)
-                // The person can also change from another screen (app-wide selection) — keep the
-                // dropdown in step without re-firing onItemSelected.
-                syncPersonSpinner(f.personId)
+                showPerson(f.personId)   // it can also change on another screen
             }
         }
 
@@ -110,36 +110,46 @@ class EventListFragment : Fragment() {
         }
     }
 
+    /** Photos are the heaviest thing the app holds, so none is kept while another app is in front. */
+    override fun onStop() {
+        super.onStop()
+        val list = binding.recyclerView
+        for (i in 0 until list.childCount) (list.getChildViewHolder(list.getChildAt(i)) as? EventAdapter.ViewHolder)?.release()
+        EventPhotos.clear()
+        photosReleased = true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (photosReleased) adapter.notifyItemRangeChanged(0, adapter.itemCount)
+        photosReleased = false
+    }
+
+    private var photosReleased = false
+
     private fun setupPersonSpinner() {
         binding.spinnerPerson.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (bindingPersonSpinner) return
+                if (position == shownPerson) return
+                shownPerson = position
                 viewModel.setPersonFilter(if (position == 0) null else persons.getOrNull(position - 1)?.id)
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
     }
 
-    /** Moves the spinner to [personId] without treating it as a user selection. */
-    private fun syncPersonSpinner(personId: Long?) {
-        val idx = if (personId == null) 0
-                  else persons.indexOfFirst { it.id == personId }.let { if (it < 0) 0 else it + 1 }
-        if (binding.spinnerPerson.selectedItemPosition == idx) return
-        bindingPersonSpinner = true
-        binding.spinnerPerson.setSelection(idx)
-        binding.spinnerPerson.post { bindingPersonSpinner = false }
+    /** Position 0 is everyone, also while [personId] is not in the list yet. */
+    private fun showPerson(personId: Long?) {
+        shownPerson = persons.indexOfFirst { it.id == personId } + 1
+        binding.spinnerPerson.setSelection(shownPerson)
     }
 
     private fun rebuildPersonSpinner() {
         val labels = listOf(getString(R.string.filter_all_persons)) + persons.map { it.name }
-        bindingPersonSpinner = true
         binding.spinnerPerson.adapter = ArrayAdapter(
             requireContext(), android.R.layout.simple_spinner_dropdown_item, labels
         )
-        val current = viewModel.filter.value.personId
-        val idx = if (current == null) 0 else persons.indexOfFirst { it.id == current }.let { if (it < 0) 0 else it + 1 }
-        binding.spinnerPerson.setSelection(idx)
-        binding.spinnerPerson.post { bindingPersonSpinner = false }
+        showPerson(viewModel.filter.value.personId)
     }
 
     private fun showTagDialog() {

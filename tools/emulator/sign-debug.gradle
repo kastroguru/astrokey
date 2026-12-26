@@ -1,0 +1,10 @@
+// A debug build signed like the release, so it installs over the emulator's release and keeps its data:
+//   bash gradlew -I tools/emulator/sign-debug.gradle assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
+// Needs keystore.properties, as every release build does. No key or password is read or printed here.
+allprojects { p ->
+    p.plugins.withId('com.android.application') {
+        p.extensions.getByName('androidComponents').finalizeDsl { android ->
+            android.buildTypes.getByName('debug').signingConfig = android.signingConfigs.getByName('release')
+        }
+    }
+}

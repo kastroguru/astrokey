@@ -6,6 +6,11 @@ import eu.kastroguru.astrodiary.domain.humandesign.HdPathTexts
 import eu.kastroguru.astrodiary.domain.humandesign.HdStories
 import eu.kastroguru.astrodiary.domain.humandesign.HdTypeGuide
 import eu.kastroguru.astrodiary.domain.humandesign.HdWoundTexts
+import eu.kastroguru.astrodiary.domain.humandesign.HdCrossRightTexts
+import eu.kastroguru.astrodiary.domain.humandesign.HdCrossFixedTexts
+import eu.kastroguru.astrodiary.domain.humandesign.HdCrossLeftTexts
+import eu.kastroguru.astrodiary.domain.humandesign.HdPracticeTexts
+import eu.kastroguru.astrodiary.domain.humandesign.HdWorkTexts
 import eu.kastroguru.astrodiary.domain.humandesign.HdConnectionTexts
 import eu.kastroguru.astrodiary.domain.humandesign.HdDescriptions
 import eu.kastroguru.astrodiary.domain.humandesign.HdGateTransitTexts
@@ -25,6 +30,8 @@ import eu.kastroguru.astrodiary.domain.interpretation.written.MidheavenInSign
 import eu.kastroguru.astrodiary.domain.interpretation.written.MoonInSign
 import eu.kastroguru.astrodiary.domain.interpretation.written.PlanetInHouseLines
 import eu.kastroguru.astrodiary.domain.interpretation.written.SunInSign
+import eu.kastroguru.astrodiary.domain.interpretation.written.RulerHouseKey
+import eu.kastroguru.astrodiary.ui.help.Glossary
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -56,6 +63,11 @@ class TextCorpusDumpTest {
         "HdStories" to HdStories,
         "HdTypeGuide" to HdTypeGuide,
         "HdWoundTexts" to HdWoundTexts,
+        "HdCrossRightTexts" to HdCrossRightTexts,
+        "HdCrossFixedTexts" to HdCrossFixedTexts,
+        "HdCrossLeftTexts" to HdCrossLeftTexts,
+        "HdPracticeTexts" to HdPracticeTexts,
+        "HdWorkTexts" to HdWorkTexts,
         "HdConnectionTexts" to HdConnectionTexts,
         "HdOpenCenterTexts" to HdOpenCenterTexts,
         "HdParentingTexts" to HdParentingTexts,
@@ -67,6 +79,8 @@ class TextCorpusDumpTest {
         "AscendantInSign" to AscendantInSign,
         "MidheavenInSign" to MidheavenInSign,
         "PlanetInHouseLines" to PlanetInHouseLines,
+        "RulerHouseKey" to RulerHouseKey,
+        "Glossary" to Glossary,
         "PlanetMeanings" to PlanetMeanings,
         "SignMeanings" to SignMeanings,
         "HouseMeanings" to HouseMeanings,

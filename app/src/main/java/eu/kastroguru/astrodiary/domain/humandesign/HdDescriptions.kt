@@ -269,7 +269,7 @@ object HdDescriptions {
         map.toMap()
     }
 
-    private fun channelKey(ch: HdChannel) = "${minOf(ch.a, ch.b)}-${maxOf(ch.a, ch.b)}"
+    fun channelKey(ch: HdChannel) = "${minOf(ch.a, ch.b)}-${maxOf(ch.a, ch.b)}"
 
     fun channelDescriptionFor(ch: HdChannel): Pair<String, String>? = channelInfo[channelKey(ch)]
 

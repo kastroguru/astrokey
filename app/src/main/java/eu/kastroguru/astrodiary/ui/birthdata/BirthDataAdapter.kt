@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.data.db.entity.BirthDataEntity
+import eu.kastroguru.astrodiary.data.network.placeName
 import eu.kastroguru.astrodiary.databinding.ItemBirthDataBinding
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import eu.kastroguru.astrodiary.ui.chart.localizedName
@@ -58,7 +59,7 @@ class BirthDataAdapter(
             b.textDate.text = "%04d-%02d-%02d  %02d:%02d".format(
                 entity.year, entity.month, entity.day, entity.hour, entity.minutes
             )
-            b.textLocation.text = if (entity.country.isNotBlank()) "${entity.city}, ${entity.country}" else entity.city
+            b.textLocation.text = placeName(entity.city, entity.country)
 
             val sunSign = try { ZodiacSign.fromId(entity.sunS) } catch (e: Exception) { null }
             val moonSign = try { ZodiacSign.fromId(entity.moonS) } catch (e: Exception) { null }

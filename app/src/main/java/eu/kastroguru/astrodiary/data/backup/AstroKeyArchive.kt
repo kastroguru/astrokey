@@ -17,11 +17,10 @@ import java.util.zip.ZipOutputStream
 /**
  * The contents of an Astro Key export file: every natal chart and every event, as whole rows.
  *
- * Whole rows, computed positions and cusps included, rather than only the birth data: several
- * screens read the stored cusps, which were calculated in the house system that was active when the
- * chart was saved, so recalculating on import would quietly change charts on a phone set to another
- * system. Inside the file, ids are the exporting phone's and serve only to link an event to its
- * person; an event's `imagePath` names its photo's entry in the archive.
+ * Whole rows, computed positions and cusps included. A file from an older version brings that
+ * version's mistakes with it; [eu.kastroguru.astrodiary.data.PositionRepair] runs after every import.
+ * Inside the file, ids are the exporting phone's and serve only to link an event to its person; an
+ * event's `imagePath` names its photo's entry in the archive.
  */
 @JsonClass(generateAdapter = true)
 data class AstroKeyBackup(
@@ -189,9 +188,12 @@ object AstroKeyImport {
 
     private fun place(lat: Double, lon: Double) = "${Math.round(lat * 1e4)},${Math.round(lon * 1e4)}"
 
-    internal fun chartKey(c: BirthDataEntity) = listOf(
-        c.name.trim(), c.year, c.month, c.day, c.hour, c.minutes, c.timezone, place(c.latitude, c.longitude)
-    ).joinToString("|")
+    internal fun chartKey(c: BirthDataEntity) =
+        chartKey(c.name, c.year, c.month, c.day, c.hour, c.minutes, c.timezone, c.latitude, c.longitude)
+
+    internal fun chartKey(
+        name: String, year: Int, month: Int, day: Int, hour: Int, minutes: Int, timezone: String, latitude: Double, longitude: Double,
+    ) = listOf(name.trim(), year, month, day, hour, minutes, timezone, place(latitude, longitude)).joinToString("|")
 
     internal fun eventKey(e: HistoryEventEntity) = listOf(
         e.name.trim(), e.year, e.month, e.day, e.hour, e.minutes, e.timezone, place(e.latitude, e.longitude),

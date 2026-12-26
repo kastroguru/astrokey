@@ -1,13 +1,17 @@
 package eu.kastroguru.astrodiary.ui.settings
 
+import eu.kastroguru.astrodiary.ui.common.openOutside
+import eu.kastroguru.astrodiary.data.AppText
+import eu.kastroguru.astrodiary.data.AppLanguage
+import eu.kastroguru.astrodiary.data.ChosenLanguage
+import androidx.core.content.ContextCompat
+import android.widget.RadioButton
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -73,12 +77,14 @@ class SettingsFragment : Fragment() {
 
         // AGPL-3.0: the complete source of the shipped build is public (Swiss Ephemeris licence).
         binding.btnSourceCode.setOnClickListener {
-            startActivity(
-                android.content.Intent(
-                    android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://github.com/kastroguru/astrokey")
+            openOutside {
+                startActivity(
+                    android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://github.com/kastroguru/astrokey")
+                    )
                 )
-            )
+            }
         }
 
         // ── Chart display settings ────────────────────────────────────────────
@@ -158,17 +164,20 @@ class SettingsFragment : Fragment() {
         }
 
         // ── Language selection ────────────────────────────────────────────────
-        val currentTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-        if (currentTag.startsWith("bg")) {
-            binding.radioLangBg.isChecked = true
-        } else {
-            binding.radioLangEn.isChecked = true
+        for (language in AppLanguage.offered) {
+            binding.radioGroupLanguage.addView(RadioButton(requireContext()).apply {
+                id = View.generateViewId()
+                text = language.ownName
+                tag = language
+                isSaveEnabled = false       // the choice is the app's locale, not the state of this row
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                buttonTintList = ContextCompat.getColorStateList(context, R.color.gold)
+            }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-
-        binding.radioGroupLanguage.setOnCheckedChangeListener { _, checkedId ->
-            val tag = if (checkedId == binding.radioLangBg.id) "bg" else "en"
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
-            // AppCompat automatically recreates the activity after locale change
+        binding.radioGroupLanguage.apply { findViewWithTag<View>(AppText.language)?.let { check(it.id) } }
+        binding.radioGroupLanguage.setOnCheckedChangeListener { group, checkedId ->
+            val chosen = group.findViewById<View>(checkedId).tag as AppLanguage
+            ChosenLanguage.choose(requireContext(), chosen)
         }
 
         // ── Import from Astro.com ─────────────────────────────────────────────
@@ -181,13 +190,13 @@ class SettingsFragment : Fragment() {
             viewLifecycleOwner.lifecycleScope.launch {
                 if (backupViewModel.hasData()) {
                     val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                    exportLauncher.launch("astrokey-$day.${AstroKeyArchive.EXTENSION}")
+                    openOutside { exportLauncher.launch("astrokey-$day.${AstroKeyArchive.EXTENSION}") }
                 } else {
                     backupViewModel.nothingToExport()
                 }
             }
         }
-        binding.btnBackupImport.setOnClickListener { importLauncher.launch(arrayOf("*/*")) }
+        binding.btnBackupImport.setOnClickListener { openOutside { importLauncher.launch(arrayOf("*/*")) } }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {

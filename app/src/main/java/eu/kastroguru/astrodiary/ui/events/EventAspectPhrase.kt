@@ -2,9 +2,12 @@ package eu.kastroguru.astrodiary.ui.events
 
 import android.content.Context
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.AppLanguage
+import eu.kastroguru.astrodiary.data.AppText
 import eu.kastroguru.astrodiary.domain.EventAspects
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.ui.chart.localizedName
+import java.util.Locale
 
 /**
  * The diary in words. Every event already knows its tightest aspect ([EventAspects]); the gallery
@@ -16,6 +19,8 @@ object EventAspectPhrase {
     fun pointName(ctx: Context, key: String): String = when (key) {
         "asc" -> ctx.getString(R.string.point_asc)
         "mc" -> ctx.getString(R.string.point_mc)
+        "desc" -> "Dsc"
+        "ic" -> "IC"
         else -> Planet.values().find { it.key == key }?.localizedName(ctx) ?: key
     }
 
@@ -29,6 +34,11 @@ object EventAspectPhrase {
             else -> R.string.aspect_opposition
         }
     )
+
+    /** The aspect inside a sentence: lower case, except in German, where a noun keeps its capital. */
+    fun aspectInSentence(ctx: Context, angle: Int): String = aspectName(ctx, angle).let {
+        if (AppText.language == AppLanguage.GERMAN) it else it.lowercase(Locale.getDefault())
+    }
 
     fun meaning(ctx: Context, angle: Int): String = ctx.getString(
         when (angle) {
@@ -45,7 +55,7 @@ object EventAspectPhrase {
     fun sentence(ctx: Context, aspect: EventAspects.TightAspect): String = ctx.getString(
         R.string.event_sky_line,
         pointName(ctx, aspect.pointA),
-        aspectName(ctx, aspect.angle).lowercase(),
+        aspectInSentence(ctx, aspect.angle),
         pointName(ctx, aspect.pointB),
     )
 

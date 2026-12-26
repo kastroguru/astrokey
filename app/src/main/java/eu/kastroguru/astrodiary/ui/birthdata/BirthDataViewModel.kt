@@ -6,15 +6,16 @@ import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.kastroguru.astrodiary.data.db.entity.BirthDataEntity
-import eu.kastroguru.astrodiary.data.LocationCache
 import eu.kastroguru.astrodiary.data.SelectedChartStore
-import eu.kastroguru.astrodiary.data.network.GeocodingApi
-import eu.kastroguru.astrodiary.data.network.geocodingMessage
-import eu.kastroguru.astrodiary.data.network.searchPlaces
+import eu.kastroguru.astrodiary.data.network.FoundPlaces
 import eu.kastroguru.astrodiary.data.network.NominatimResult
+import eu.kastroguru.astrodiary.data.network.PlaceFinder
+import eu.kastroguru.astrodiary.data.network.geocodingMessage
 import eu.kastroguru.astrodiary.data.repository.BirthDataRepository
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 sealed class BirthDataUiState {
@@ -26,7 +27,7 @@ sealed class BirthDataUiState {
 sealed class FormState {
     object Idle : FormState()
     object Loading : FormState()
-    data class GeocodingResults(val results: List<NominatimResult>) : FormState()
+    data class PlacesFound(val found: FoundPlaces) : FormState()
     data class Success(val id: Long) : FormState()
     data class Error(val message: String) : FormState()
 }
@@ -34,8 +35,7 @@ sealed class FormState {
 @HiltViewModel
 class BirthDataViewModel @Inject constructor(
     private val repository: BirthDataRepository,
-    private val geocodingApi: GeocodingApi,
-    private val locationCache: LocationCache,
+    private val placeFinder: PlaceFinder,
     private val selectedChartStore: SelectedChartStore,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -88,31 +88,20 @@ class BirthDataViewModel @Inject constructor(
         }
     }
 
-    fun searchCity(city: String, country: String) {
+    /** @param online looks past the place remembered for these words. */
+    fun searchCity(city: String, country: String, online: Boolean = false) {
         viewModelScope.launch {
             _formState.value = FormState.Loading
-            try {
-                val cached = locationCache.get(city, country)
-                if (cached != null) {
-                    _formState.value = FormState.GeocodingResults(listOf(
-                        NominatimResult(cached.lat.toString(), cached.lon.toString(), cachedLabel(city, country))
-                    ))
-                } else {
-                    val query = if (country.isNotBlank()) "$city, $country" else city
-                    _formState.value = FormState.GeocodingResults(geocodingApi.searchPlaces(query))
-                }
+            _formState.value = try {
+                FormState.PlacesFound(placeFinder.find(city, country, online))
             } catch (e: Exception) {
-                _formState.value = FormState.Error(e.geocodingMessage(context))
+                FormState.Error(e.geocodingMessage(context))
             }
         }
     }
 
-    /** Label for a cache hit — country is optional, so it must not leave a dangling comma. */
-    private fun cachedLabel(city: String, country: String) =
-        listOf(city, country).filter { it.isNotBlank() }.joinToString(", ") + " (cached)"
-
-    fun cacheLocation(city: String, country: String, lat: Double, lon: Double, tz: String) =
-        locationCache.put(city, country, lat, lon, tz)
+    fun rememberPlace(found: FoundPlaces, place: NominatimResult, timezoneId: String) =
+        placeFinder.remember(found, place, timezoneId)
 
     fun calculateAndSave(
         name: String,
@@ -124,13 +113,16 @@ class BirthDataViewModel @Inject constructor(
         longitude: Double,
         editId: Long = 0L
     ) {
+        if (_formState.value !is FormState.Idle) return         // a second tap would store a second chart
         viewModelScope.launch {
             _formState.value = FormState.Loading
-            val result = repository.calculateAndSave(
-                name, year, month, day, hour, minutes,
-                city, country, timezoneId, latitude, longitude,
-                editId = editId
-            )
+            val result = withContext(NonCancellable) {          // saved even if the screen is left at once
+                repository.calculateAndSave(
+                    name, year, month, day, hour, minutes,
+                    city, country, timezoneId, latitude, longitude,
+                    editId = editId
+                )
+            }
             if (editId == 0L) result.onSuccess { choose(it) }   // a new chart is opened, so it is chosen
             _formState.value = if (result.isSuccess) {
                 FormState.Success(result.getOrThrow())

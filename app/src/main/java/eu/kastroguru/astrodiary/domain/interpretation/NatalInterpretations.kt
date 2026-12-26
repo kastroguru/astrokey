@@ -118,7 +118,7 @@ object NatalInterpretations {
                   "Но не се решава там. Ключът е в ${stop(thereShort.bg)}")
             }
         }
-        return t("${head.en}\n\n${tail.en}", "${head.bg}\n\n${tail.bg}")
+        return Bilingual.paragraphs(head, tail)
     }
 
     /** The ruler of [ofHouse] placed in [inHouse] — where that part of life gets decided. */

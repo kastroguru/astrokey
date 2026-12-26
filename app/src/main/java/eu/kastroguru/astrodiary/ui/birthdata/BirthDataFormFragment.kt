@@ -10,11 +10,12 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.snackbar.Snackbar
-import com.skedgo.converter.TimezoneMapper
 import dagger.hilt.android.AndroidEntryPoint
 import eu.kastroguru.astrodiary.R
-import eu.kastroguru.astrodiary.data.network.NominatimResult
+import eu.kastroguru.astrodiary.data.network.FoundPlaces
 import eu.kastroguru.astrodiary.databinding.FragmentBirthDataFormBinding
+import eu.kastroguru.astrodiary.ui.common.MomentDraft
+import eu.kastroguru.astrodiary.ui.common.PlacePicker
 import eu.kastroguru.astrodiary.ui.common.WheelPickers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterNotNull
@@ -28,17 +29,20 @@ class BirthDataFormFragment : Fragment() {
 
     private val viewModel: BirthDataViewModel by viewModels()
 
-    private var selectedYear   = 1990
-    private var selectedMonth  = 1
-    private var selectedDay    = 1
-    private var selectedHour   = 12
-    private var selectedMinute = 0
-    private var selectedLat    = Double.NaN
-    private var selectedLon    = Double.NaN
-    private var detectedTzId   = ""
+    private val draft = MomentDraft()
 
     /** 0 = create new; >0 = edit existing */
     private var editId = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        draft.restore(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        draft.save(outState)
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentBirthDataFormBinding.inflate(inflater, container, false)
@@ -54,54 +58,37 @@ class BirthDataFormFragment : Fragment() {
         if (isEdit) {
             requireActivity().title = getString(R.string.edit_birth_data)
             binding.buttonSave.text = getString(R.string.recalculate_update)
-            // Load existing entity to pre-fill
+        }
+        // The stored chart is read once: on a screen being rebuilt it would wipe what was typed since.
+        if (isEdit && !draft.filled) {
             viewModel.selectItem(editId)
             viewLifecycleOwner.lifecycleScope.launch {
                 viewModel.selectedItem.filterNotNull().take(1).collect { entity ->
-                    selectedYear   = entity.year
-                    selectedMonth  = entity.month
-                    selectedDay    = entity.day
-                    selectedHour   = entity.hour
-                    selectedMinute = entity.minutes
-                    selectedLat    = entity.latitude
-                    selectedLon    = entity.longitude
-                    detectedTzId   = entity.timezone
-
+                    draft.setMoment(entity.year, entity.month, entity.day, entity.hour, entity.minutes)
+                    draft.setPlace(entity.latitude, entity.longitude, entity.timezone, entity.city, entity.country)
+                    draft.filled = true
                     binding.editName.setText(entity.name)
                     binding.editCity.setText(entity.city)
                     binding.editCountry.setText(entity.country)
-                    updateDateLabel()
-                    updateTimeLabel()
-                    binding.textLocationSelected.text = getString(R.string.location_selected, selectedLat, selectedLon)
-                    binding.textTimezone.text = getString(R.string.timezone_detected, detectedTzId)
+                    showDraft()
                 }
             }
         }
+        showDraft()
 
-        // Date picker
-        updateDateLabel()
         binding.buttonPickDate.setOnClickListener {
-            WheelPickers.pickDate(requireContext(), selectedYear, selectedMonth, selectedDay) { y, m, d ->
-                selectedYear = y; selectedMonth = m; selectedDay = d; updateDateLabel()
+            WheelPickers.pickDate(requireContext(), draft.year, draft.month, draft.day) { y, m, d ->
+                draft.year = y; draft.month = m; draft.day = d; showDraft()
             }
         }
 
-        // Time picker
-        updateTimeLabel()
         binding.buttonPickTime.setOnClickListener {
-            WheelPickers.pickTime(requireContext(), selectedHour, selectedMinute) { h, m ->
-                selectedHour = h; selectedMinute = m; updateTimeLabel()
+            WheelPickers.pickTime(requireContext(), draft.hour, draft.minute) { h, m ->
+                draft.hour = h; draft.minute = m; showDraft()
             }
         }
 
-        // City search
-        binding.buttonSearchCity.setOnClickListener {
-            val city    = binding.editCity.text.toString().trim()
-            val country = binding.editCountry.text.toString().trim()
-            if (city.isBlank()) { binding.layoutCity.error = getString(R.string.error_city_required); return@setOnClickListener }
-            binding.layoutCity.error = null
-            viewModel.searchCity(city, country)
-        }
+        binding.buttonSearchCity.setOnClickListener { searchPlace() }
 
         // Save / Update
         binding.buttonSave.setOnClickListener {
@@ -109,26 +96,30 @@ class BirthDataFormFragment : Fragment() {
             if (name.isBlank()) { binding.layoutName.error = getString(R.string.error_name_required); return@setOnClickListener }
             binding.layoutName.error = null
 
-            if (selectedLat.isNaN() || selectedLon.isNaN()) {
+            if (!draft.hasPlace) {
                 Snackbar.make(binding.root, R.string.error_location_required, Snackbar.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (detectedTzId.isBlank()) {
+            if (draft.timezoneId.isBlank()) {
                 Snackbar.make(binding.root, R.string.timezone_not_detected, Snackbar.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
-            viewModel.calculateAndSave(
-                name       = name,
-                year       = selectedYear, month = selectedMonth, day = selectedDay,
-                hour       = selectedHour, minutes = selectedMinute,
-                city       = binding.editCity.text.toString().trim(),
-                country    = binding.editCountry.text.toString().trim(),
-                timezoneId = detectedTzId,
-                latitude   = selectedLat,
-                longitude  = selectedLon,
-                editId     = editId
-            )
+            val city = binding.editCity.text.toString().trim()
+            val country = binding.editCountry.text.toString().trim()
+            PlacePicker.checkRenamed(binding.root, draft, city, country, searchAgain = { searchPlace() }) {
+                viewModel.calculateAndSave(
+                    name       = name,
+                    year       = draft.year, month = draft.month, day = draft.day,
+                    hour       = draft.hour, minutes = draft.minute,
+                    city       = city,
+                    country    = country,
+                    timezoneId = draft.timezoneId,
+                    latitude   = draft.latitude,
+                    longitude  = draft.longitude,
+                    editId     = editId
+                )
+            }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -136,9 +127,10 @@ class BirthDataFormFragment : Fragment() {
                 when (state) {
                     is FormState.Idle    -> binding.progressBar.isVisible = false
                     is FormState.Loading -> binding.progressBar.isVisible = true
-                    is FormState.GeocodingResults -> {
+                    is FormState.PlacesFound -> {
                         binding.progressBar.isVisible = false
-                        showGeocodingPicker(state.results)
+                        viewModel.resetFormState()        // shown once, not again on every return
+                        choosePlace(state.found)
                     }
                     is FormState.Success -> {
                         binding.progressBar.isVisible = false
@@ -164,39 +156,29 @@ class BirthDataFormFragment : Fragment() {
         }
     }
 
-    private fun showGeocodingPicker(results: List<NominatimResult>) {
-        if (results.isEmpty()) { Snackbar.make(binding.root, R.string.no_results_found, Snackbar.LENGTH_SHORT).show(); return }
-        androidx.appcompat.app.AlertDialog.Builder(requireContext())
-            .setTitle(R.string.select_location)
-            .setItems(results.map { it.displayName }.toTypedArray()) { _, idx ->
-                val r = results[idx]
-                selectedLat = r.lat.toDouble()
-                selectedLon = r.lon.toDouble()
-                detectedTzId = TimezoneMapper.latLngToTimezoneString(selectedLat, selectedLon)
-                    .takeIf { it.isNotBlank() } ?: fallbackTimezone(selectedLon)
-                binding.textLocationSelected.text = getString(R.string.location_selected, selectedLat, selectedLon)
-                binding.textTimezone.text = getString(R.string.timezone_auto, detectedTzId)
-                // Cache for future searches
-                viewModel.cacheLocation(
-                    binding.editCity.text.toString().trim(),
-                    binding.editCountry.text.toString().trim(),
-                    selectedLat, selectedLon, detectedTzId
-                )
-            }
-            .show()
+    private fun searchPlace(online: Boolean = false) {
+        val city = binding.editCity.text.toString().trim()
+        val country = binding.editCountry.text.toString().trim()
+        if (city.isBlank()) { binding.layoutCity.error = getString(R.string.error_city_required); return }
+        binding.layoutCity.error = null
+        viewModel.searchCity(city, country, online)
     }
 
-    private fun fallbackTimezone(lon: Double): String {
-        val h = Math.round(lon / 15.0).toInt()
-        return if (h >= 0) "GMT+$h" else "GMT$h"
-    }
+    private fun choosePlace(found: FoundPlaces) =
+        PlacePicker.choose(binding.root, found, searchAgain = { searchPlace(online = true) }) { place, timezoneId ->
+            draft.setPlace(place.lat.toDouble(), place.lon.toDouble(), timezoneId, found.city, found.country)
+            viewModel.rememberPlace(found, place, timezoneId)
+            showDraft()
+            binding.textTimezone.text = getString(R.string.timezone_auto, timezoneId)
+        }
 
-    private fun updateDateLabel() {
-        binding.buttonPickDate.text = "%04d-%02d-%02d".format(selectedYear, selectedMonth, selectedDay)
-    }
-
-    private fun updateTimeLabel() {
-        binding.buttonPickTime.text = "%02d:%02d".format(selectedHour, selectedMinute)
+    private fun showDraft() {
+        binding.buttonPickDate.text = draft.dateLabel
+        binding.buttonPickTime.text = draft.timeLabel
+        if (draft.hasPlace) {
+            binding.textLocationSelected.text = getString(R.string.location_selected, draft.latitude, draft.longitude)
+            binding.textTimezone.text = getString(R.string.timezone_detected, draft.timezoneId)
+        }
     }
 
     override fun onDestroyView() {

@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.data.ChartDisplayPrefs
+import eu.kastroguru.astrodiary.data.network.placeName
 import eu.kastroguru.astrodiary.databinding.FragmentChartBinding
 import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.ui.chart.PlanetRowAdapter
@@ -18,7 +19,10 @@ import eu.kastroguru.astrodiary.ui.export.ChartFacts
 import eu.kastroguru.astrodiary.ui.export.ExportDoc
 import eu.kastroguru.astrodiary.ui.export.ExportSection
 import eu.kastroguru.astrodiary.ui.export.Exportable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -45,14 +49,16 @@ class EventChartFragment : Fragment(), Exportable {
         viewModel.selectItem(id)
 
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.selectedItem.collect { entity ->
-                entity ?: return@collect
-                val astroData = astroCalculator.calculate(
-                    entity.yearUtc, entity.monthUtc, entity.dayUtc,
-                    entity.hourUtc + entity.minutesUtc / 60.0,
-                    entity.latitude, entity.longitude,
-                    chartDisplayPrefs.houseSystemChar
-                )
+            viewModel.selectedItem.collectLatest { entity ->
+                entity ?: return@collectLatest
+                val astroData = withContext(Dispatchers.Default) {
+                    astroCalculator.calculate(
+                        entity.yearUtc, entity.monthUtc, entity.dayUtc,
+                        entity.hourUtc + entity.minutesUtc / 60.0,
+                        entity.latitude, entity.longitude,
+                        chartDisplayPrefs.houseSystemChar
+                    )
+                }
                 binding.chartView.astroData = astroData
                 populatePlanetTable(adapter, binding.cardAspectGrid, binding.containerAspectGrid, astroData, chartDisplayPrefs, requireContext())
             }
@@ -63,7 +69,7 @@ class EventChartFragment : Fragment(), Exportable {
         val event = viewModel.selectedItem.value ?: return null
         val data = _binding?.chartView?.astroData ?: return null
         val moment = "%02d.%02d.%d, %02d:%02d".format(event.day, event.month, event.year, event.hour, event.minutes)
-        val place = listOf(event.city, event.country).filter { it.isNotBlank() }.joinToString(", ")
+        val place = placeName(event.city, event.country)
         return ExportDoc(
             title = event.name,
             subtitle = listOf(moment, place).filter { it.isNotBlank() }.joinToString("  ·  "),

@@ -1,5 +1,6 @@
 package eu.kastroguru.astrodiary.ui.transit
 
+import eu.kastroguru.astrodiary.data.longDatePattern
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,7 +16,9 @@ import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.domain.calculator.PrimaryDirectionsCalculator
 import eu.kastroguru.astrodiary.domain.calculator.TransitTimeline
 import eu.kastroguru.astrodiary.domain.model.AstroData
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.Planet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,17 +51,22 @@ data class TransitAspect(
     val perfectionLabel: String? = null,
 )
 
-enum class TransitStep(val labelRes: Int, val millis: Long) {
-    MINUTE(R.string.step_1min,  60_000L),
-    MIN5  (R.string.step_5min,  5*60_000L),
-    MIN10 (R.string.step_10min, 10*60_000L),
-    MIN15 (R.string.step_15min, 15*60_000L),
-    HOUR  (R.string.step_hour,  60*60_000L),
-    DAY   (R.string.step_day,   24*60*60_000L),
-    WEEK  (R.string.step_week,  7*24*60*60_000L),
-    MONTH (R.string.step_month, 30*24*60*60_000L),
-    MONTH3(R.string.step_3months, 91*24*60*60_000L),
-    YEAR  (R.string.step_year,  365*24*60*60_000L)
+/** How far one tap moves the date. Days and longer follow the calendar, so the 5th stays the 5th and noon stays noon. */
+enum class TransitStep(val labelRes: Int, private val field: Int, private val amount: Int) {
+    MINUTE(R.string.step_1min,    Calendar.MINUTE,       1),
+    MIN5  (R.string.step_5min,    Calendar.MINUTE,       5),
+    MIN10 (R.string.step_10min,   Calendar.MINUTE,       10),
+    MIN15 (R.string.step_15min,   Calendar.MINUTE,       15),
+    HOUR  (R.string.step_hour,    Calendar.HOUR_OF_DAY,  1),
+    DAY   (R.string.step_day,     Calendar.DAY_OF_MONTH, 1),
+    WEEK  (R.string.step_week,    Calendar.DAY_OF_MONTH, 7),
+    MONTH (R.string.step_month,   Calendar.MONTH,        1),
+    MONTH3(R.string.step_3months, Calendar.MONTH,        3),
+    YEAR  (R.string.step_year,    Calendar.YEAR,         1);
+
+    /** [ms] moved by [steps] of these (negative = back), on the clock of [zone]. */
+    fun move(ms: Long, steps: Int, zone: TimeZone): Long =
+        Calendar.getInstance(zone).apply { timeInMillis = ms; add(field, amount * steps) }.timeInMillis
 }
 
 /** What the transit screen draws, in the order of its dropdown. The first two show the same data. */
@@ -67,8 +75,8 @@ enum class TransitMode { TRANSIT_WHEEL, TRANSIT_STRIP, PRIMARY_DIRECTIONS }
 data class TransitUiState(
     val natalData: BirthDataEntity? = null,
     val transitAstro: AstroData? = null,
-    /** Natal cusps in the house system chosen in Settings — the houses the transits move through. */
-    val natalCusps: List<Double> = emptyList(),
+    /** The natal houses in the system chosen in Settings — the houses the transits move through. */
+    val natalHouses: Houses? = null,
     val aspects: List<TransitAspect> = emptyList(),
     val allBirthData: List<BirthDataEntity> = emptyList(),
     val isLoading: Boolean = false,
@@ -78,12 +86,11 @@ data class TransitUiState(
     val isLive: Boolean = true,   // true = follow real time; false = manual navigation
     // ── Primary-directions mode ──
     val mode: TransitMode = TransitMode.TRANSIT_WHEEL,
-    val pdAscendant: Double = 0.0,
+    val pdHouses: Houses? = null,
     val pdNatalLongitudes: Map<String, Double> = emptyMap(),
     val pdDirected: List<PrimaryDirectionsCalculator.DirectedPosition> = emptyList(),
     val pdDirections: List<PrimaryDirectionsCalculator.PrimaryDirection> = emptyList(),
     val pdAgeYears: Double = 0.0,
-    val pdCusps: List<Double> = emptyList(),
     val pdCurrentArc: Double = 0.0,
 )
 
@@ -104,9 +111,10 @@ class TransitViewModel @Inject constructor(
         private set
     // Shown and picked on the phone's own clock: it used to be UTC without a word about it, so
     // "now" in Sofia read two or three hours early.
-    private val dateFmt = SimpleDateFormat("d MMMM yyyy, HH:mm", Locale.getDefault())
+    private val dateFmt get() = SimpleDateFormat(longDatePattern() + ", HH:mm", Locale.getDefault())
 
     private var refreshJob: Job? = null
+    private var calcJob: Job? = null
     private val pdCalc = PrimaryDirectionsCalculator()
     private val calcMutex = Mutex()   // serialize shared SwissEph access
 
@@ -121,7 +129,7 @@ class TransitViewModel @Inject constructor(
         val houseSystem: Char,
         val birthJd: Double,
         val eq: PrimaryDirectionsCalculator.EquatorialChart,
-        val cusps: List<Double>,
+        val houses: Houses,
         val arcToYears: (Double) -> Double,
     )
     private var pdNatalCache: PdNatalCache? = null
@@ -169,13 +177,13 @@ class TransitViewModel @Inject constructor(
     }
 
     fun goBack() {
-        transitMs -= _state.value.selectedStep.millis
+        transitMs = _state.value.selectedStep.move(transitMs, -1, TimeZone.getDefault())
         _state.value = _state.value.copy(isLive = false)
         calculate()
     }
 
     fun goForward() {
-        transitMs += _state.value.selectedStep.millis
+        transitMs = _state.value.selectedStep.move(transitMs, 1, TimeZone.getDefault())
         _state.value = _state.value.copy(isLive = false)
         calculate()
     }
@@ -208,14 +216,16 @@ class TransitViewModel @Inject constructor(
         val natal = _state.value.natalData ?: return
         val mode  = _state.value.mode
         val live  = _state.value.isLive
-        viewModelScope.launch {
+        val ms    = transitMs
+        calcJob?.cancel()                       // the newest choice wins; ten quick taps are one calculation
+        calcJob = viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true)
             try {
                 // All Swiss-Ephemeris work runs OFF the main thread (PD computes thousands of
                 // positions) and is serialized — the shared SwissEph instance is not thread-safe.
-                val next = withContext(Dispatchers.Default) {
+                val apply: (TransitUiState) -> TransitUiState = withContext(Dispatchers.Default) {
                     calcMutex.withLock {
-                        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = transitMs }
+                        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = ms }
                         val year  = cal.get(Calendar.YEAR)
                         val month = cal.get(Calendar.MONTH) + 1
                         val day   = cal.get(Calendar.DAY_OF_MONTH)
@@ -224,29 +234,26 @@ class TransitViewModel @Inject constructor(
 
                         if (mode == TransitMode.PRIMARY_DIRECTIONS) {
                             val pd = computePrimaryDirections(natal, year, month, day, hour)
-                            _state.value.copy(
+                            ({ it.copy(
                                 isLoading = false, dateLabel = label, errorMessage = null,
-                                pdAscendant = pd.asc, pdNatalLongitudes = pd.natal,
+                                pdHouses = pd.houses, pdNatalLongitudes = pd.natal,
                                 pdDirected = pd.directed, pdDirections = pd.directions, pdAgeYears = pd.age,
-                                pdCusps = pd.cusps, pdCurrentArc = pd.currentArc,
-                            )
+                                pdCurrentArc = pd.currentArc,
+                            ) })
                         } else {
                             val transitAstro = calculator.calculate(year, month, day, hour, natal.latitude, natal.longitude)
                             val aspects = calculateAspects(transitAstro, natal)
-                            // Not the stored cusps: those are in whatever house system was active
-                            // when the chart was saved, while the wheel uses the current one.
-                            val natalCusps = calculator.recalculateCusps(
-                                natal.yearUtc, natal.monthUtc, natal.dayUtc, natal.hourUtc, natal.minutesUtc,
-                                natal.latitude, natal.longitude, chartDisplayPrefs.houseSystemChar
-                            )
-                            _state.value.copy(
-                                transitAstro = transitAstro, natalCusps = natalCusps, aspects = aspects,
+                            val houses = repository.housesOf(natal)
+                            ({ it.copy(
+                                transitAstro = transitAstro, natalHouses = houses, aspects = aspects,
                                 isLoading = false, dateLabel = label, errorMessage = null,
-                            )
+                            ) })
                         }
                     }
                 }
-                _state.value = next
+                _state.value = apply(_state.value)      // on what the screen shows now, not at the start
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(isLoading = false, errorMessage = e.message)
             }
@@ -255,17 +262,16 @@ class TransitViewModel @Inject constructor(
 
     // ── Primary directions ────────────────────────────────────────────────────
     private data class PdResult(
-        val asc: Double,
+        val houses: Houses,
         val natal: Map<String, Double>,
         val directed: List<PrimaryDirectionsCalculator.DirectedPosition>,
         val directions: List<PrimaryDirectionsCalculator.PrimaryDirection>,
         val age: Double,
-        val cusps: List<Double>,
         val currentArc: Double,
     )
 
     private fun computePrimaryDirections(natal: BirthDataEntity, year: Int, month: Int, day: Int, hour: Double): PdResult {
-        // Reuse the natal-invariant heavy work (equatorial chart, cusps, arc→years converter) across
+        // Reuse the natal-invariant heavy work (equatorial chart, houses, arc→years converter) across
         // date steps; rebuild only when the natal chart or the house system actually changes.
         val sig         = natalSignature(natal)
         val houseSystem = chartDisplayPrefs.houseSystemChar
@@ -277,25 +283,19 @@ class TransitViewModel @Inject constructor(
                     houseSystem = houseSystem,
                     birthJd = birthJd,
                     eq = calculator.computeEquatorial(natal.yearUtc, natal.monthUtc, natal.dayUtc, natal.hourUtc, natal.minutesUtc, natal.latitude, natal.longitude),
-                    // House cusps for the configured house system (the natal cusps stored on the entity are Placidus).
-                    cusps = calculator.recalculateCusps(
-                        natal.yearUtc, natal.monthUtc, natal.dayUtc, natal.hourUtc, natal.minutesUtc,
-                        natal.latitude, natal.longitude, houseSystem,
-                    ),
+                    houses = repository.housesOf(natal),
                     arcToYears = calculator.trueSolarArcConverter(birthJd, maxYears = 120),  // ~122 Sun-RA samples, built ONCE per natal
                 ).also { pdNatalCache = it }
             }
 
         val birthJd = cache.birthJd
         val eq      = cache.eq
-        val cusps   = cache.cusps
+        val houses  = cache.houses
         val toYears = cache.arcToYears
 
         val selJd = calculator.julianDay(year, month, day, hour)
         val age   = ((selJd - birthJd) / 365.2421904).coerceAtLeast(0.0)
         val arc   = calculator.directedArc(birthJd, age)   // the only date-dependent Swiss-Eph work (2 calls)
-
-        val asc = cusps[0]; val mc = cusps[9]
 
         // Bodies included per the "displayed aspects of objects" settings.
         // Sun..Pluto are always on; Chiron/Lilith/Rahu and the angles are toggleable.
@@ -309,10 +309,10 @@ class TransitViewModel @Inject constructor(
             if (aspectPrefs.includeLilith) put("lilith", natal.lilithD)
         }
         val angles = LinkedHashMap<String, Double>().apply {
-            if (aspectPrefs.includeAsc) put("asc", asc)
-            if (aspectPrefs.includeMc)  put("mc", mc)
-            if (aspectPrefs.includeDsc) put("desc", (asc + 180.0) % 360.0)
-            if (aspectPrefs.includeIc)  put("ic", (mc + 180.0) % 360.0)
+            if (aspectPrefs.includeAsc) put("asc", houses.ascendant)
+            if (aspectPrefs.includeMc)  put("mc", houses.midheaven)
+            if (aspectPrefs.includeDsc) put("desc", houses.descendant)
+            if (aspectPrefs.includeIc)  put("ic", houses.imumCoeli)
         }
         val allLon = LinkedHashMap(planetLon).apply { putAll(angles) }
         val directed = pdCalc.directedPositions(planetLon, eq.obliquity, arc)
@@ -323,7 +323,7 @@ class TransitViewModel @Inject constructor(
             arcToYears = toYears,
             includeConverse = true, maxYears = 120.0,
         )
-        return PdResult(asc, allLon, directed, directions, age, cusps, arc)
+        return PdResult(houses, allLon, directed, directions, age, arc)
     }
 
     fun startLiveRefresh() {

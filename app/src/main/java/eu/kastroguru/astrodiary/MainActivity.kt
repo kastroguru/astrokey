@@ -14,11 +14,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.navigation.NavController
-import androidx.navigation.navOptions
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.navOptions
 import androidx.navigation.ui.AppBarConfiguration
+import androidx.navigation.ui.NavigationUI
 import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
 import dagger.hilt.android.AndroidEntryPoint
@@ -27,10 +27,13 @@ import eu.kastroguru.astrodiary.ui.export.Exportable
 import eu.kastroguru.astrodiary.ui.export.ExportSheet
 import eu.kastroguru.astrodiary.databinding.ActivityMainBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import eu.kastroguru.astrodiary.data.ChosenLanguage
 import eu.kastroguru.astrodiary.data.ReadingMode
 import eu.kastroguru.astrodiary.data.ReadingModeStore
+import eu.kastroguru.astrodiary.ui.help.Glossary
 import eu.kastroguru.astrodiary.ui.help.ScreenHelp
 import eu.kastroguru.astrodiary.ui.legal.LegalFragment
+import eu.kastroguru.astrodiary.widget.PlanetsNowWidget
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -43,6 +46,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ChosenLanguage.handOver(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -98,6 +102,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.eventListFragment,
                 R.id.nowFragment,
                 R.id.transitFragment,
+                R.id.transitReadingFragment,
                 R.id.humanDesignFragment
             )
         )
@@ -108,24 +113,32 @@ class MainActivity : AppCompatActivity() {
         // The transits tab leads somewhere different in plain mode: today's contacts in words, with
         // no date controls, because moving the date means nothing to someone who does not read charts.
         binding.bottomNavigation.setOnItemSelectedListener { item ->
-            if (item.itemId == R.id.transitFragment && readingModeStore.current == ReadingMode.PLAIN) {
-                if (navController.currentDestination?.id != R.id.transitReadingFragment) {
-                    // Opened as a tab, exactly as NavigationUI opens the others. A plain navigate()
-                    // put it on top of the current tab, which then kept showing it when tapped.
-                    navController.navigate(R.id.transitReadingFragment, null, navOptions {
-                        launchSingleTop = true
-                        restoreState = true
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    })
-                }
-                true
+            val screen = firstScreens(item.itemId).first()
+            if (screen == item.itemId) {
+                NavigationUI.onNavDestinationSelected(item, navController)
             } else {
-                androidx.navigation.ui.NavigationUI.onNavDestinationSelected(item, navController)
+                // Opened as a tab, exactly as NavigationUI opens the others. A plain navigate()
+                // put it on top of the current tab, which then kept showing it when tapped.
+                navController.navigate(screen, null, navOptions {
+                    launchSingleTop = true
+                    restoreState = true
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                })
             }
+            true   // also when the tab comes back with another screen open on its first one, which NavigationUI denies
+        }
+        // A second tap leads back to the first screen of the tab, but not out of a form: the text would be lost.
+        binding.bottomNavigation.setOnItemReselectedListener { item ->
+            val screens = firstScreens(item.itemId)
+            val current = navController.currentDestination?.id
+            if (current != screens.first() && current !in FORMS) screens.any { navController.popBackStack(it, false) }
         }
 
         navController.addOnDestinationChangedListener { _, destination, arguments ->
             val isPickerScreen = destination.id in PICKERS
+            // Past the first questions Now is home, as at every later start. With a question as home, the
+            // tabs of the first session piled up under Back.
+            if (!isPickerScreen) graph.setStartDestination(R.id.nowFragment)
             binding.toolbar.visibility = if (isPickerScreen) View.GONE else View.VISIBLE
             binding.bottomNavigation.visibility = if (isPickerScreen) View.GONE else View.VISIBLE
 
@@ -139,35 +152,35 @@ class MainActivity : AppCompatActivity() {
                 R.id.chartReadingFragment -> {
                     chartToggleIcon = R.drawable.ic_chart_wheel
                     chartToggleAction = birthId?.let {
-                        { navController.navigate(R.id.chartFragment, bundleOf("birthDataId" to it)) }
+                        { switchTo(R.id.chartFragment, bundleOf("birthDataId" to it)) }
                     }
                 }
                 R.id.transitReadingFragment -> {
                     chartToggleIcon = R.drawable.ic_chart_wheel
-                    chartToggleAction = { navController.navigate(R.id.transitFragment) }
+                    chartToggleAction = { switchTo(R.id.transitFragment) }
                     binding.bottomNavigation.menu.findItem(R.id.transitFragment)?.isChecked = true
                 }
                 R.id.chartFragment, R.id.planetTableFragment, R.id.birthDataDetailFragment -> {
                     chartToggleIcon = R.drawable.ic_chart_wheel_off
                     chartToggleAction = birthId?.let {
-                        { navController.navigate(R.id.chartReadingFragment, bundleOf("birthDataId" to it)) }
+                        { switchTo(R.id.chartReadingFragment, bundleOf("birthDataId" to it)) }
                     }
                 }
                 R.id.transitFragment -> {
                     chartToggleIcon = R.drawable.ic_chart_wheel_off
-                    chartToggleAction = { navController.navigate(R.id.transitReadingFragment) }
+                    chartToggleAction = { switchTo(R.id.transitReadingFragment) }
                 }
                 // Events have the same pair: the entry as it reads, and the chart behind it.
                 R.id.eventDetailFragment -> {
                     chartToggleIcon = R.drawable.ic_chart_wheel
                     chartToggleAction = eventId?.let {
-                        { navController.navigate(R.id.eventChartFragment, bundleOf("eventId" to it)) }
+                        { switchTo(R.id.eventChartFragment, bundleOf("eventId" to it)) }
                     }
                 }
                 R.id.eventChartFragment, R.id.eventPlanetTableFragment -> {
                     chartToggleIcon = R.drawable.ic_chart_wheel_off
                     chartToggleAction = eventId?.let {
-                        { navController.navigate(R.id.eventDetailFragment, bundleOf("eventId" to it)) }
+                        { switchTo(R.id.eventDetailFragment, bundleOf("eventId" to it)) }
                     }
                 }
                 else -> {
@@ -188,9 +201,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** What a tab opens with. The transits have two such screens, and the reading mode says which comes first. */
+    private fun firstScreens(tab: Int): List<Int> = when {
+        tab != R.id.transitFragment -> listOf(tab)
+        readingModeStore.current == ReadingMode.PLAIN -> listOf(R.id.transitReadingFragment, R.id.transitFragment)
+        else -> listOf(R.id.transitFragment, R.id.transitReadingFragment)
+    }
+
+    /** Between a chart and its words: back to the other one if it is open underneath, or Back would walk through every switch. */
+    private fun switchTo(screen: Int, args: Bundle? = null) {
+        if (!navController.popBackStack(screen, false)) navController.navigate(screen, args)
+    }
+
     /** Explanation of the screen currently on top, or null for screens without a title. */
     private var helpTextRes: Int? = null
-    /** Chart to open from the toolbar, when the screen on top is a reading of one. */
     /**
      * The chart button is a two-way switch, not a one-way door: a wheel on the plain screens (tap to
      * see the chart) and a struck-through wheel on the astrologer's screens (tap to leave it).
@@ -220,6 +244,7 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(helpScreenTitle.ifBlank { getString(R.string.help_title) })
             .setMessage(textRes)
+            .setNeutralButton(R.string.glossary) { _, _ -> Glossary.show(this) }
             .setPositiveButton(R.string.help_got_it, null)
             .show()
     }
@@ -269,12 +294,19 @@ class MainActivity : AppCompatActivity() {
         return super.onOptionsItemSelected(item)
     }
 
+    /** The home screen comes next: its widget shows the hour, place and language of now. */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) PlanetsNowWidget.renew(this)
+    }
+
     override fun onSupportNavigateUp(): Boolean {
         return navController.navigateUp() || super.onSupportNavigateUp()
     }
 
     private companion object {
         val PICKERS = setOf(R.id.languagePickerFragment, R.id.readingModePickerFragment)
+        val FORMS = setOf(R.id.birthDataFormFragment, R.id.eventFormFragment)
 
         /** Destinations whose fragment is [Exportable]. */
         val SHAREABLE = setOf(R.id.humanDesignFragment, R.id.chartFragment, R.id.chartReadingFragment,

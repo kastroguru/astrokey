@@ -265,25 +265,7 @@
                     android:id="@+id/radioGroupLanguage"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <RadioButton
-                        android:id="@+id/radioLangBg"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/language_bg"
-                        android:textColor="@color/text_primary"
-                        android:buttonTint="@color/gold" />
-
-                    <RadioButton
-                        android:id="@+id/radioLangEn"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/language_en"
-                        android:textColor="@color/text_primary"
-                        android:buttonTint="@color/gold" />
-
-                </RadioGroup>
+                    android:orientation="vertical" />
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

@@ -3,10 +3,9 @@ package eu.kastroguru.astrodiary.data.repository
 import eu.kastroguru.astrodiary.data.ChartDisplayPrefs
 import eu.kastroguru.astrodiary.data.db.dao.BirthDataDao
 import eu.kastroguru.astrodiary.data.db.entity.BirthDataEntity
-import eu.kastroguru.astrodiary.data.network.GeocodingApi
-import eu.kastroguru.astrodiary.data.network.searchPlaces
 import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.domain.model.AstroData
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.PlanetPosition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +18,6 @@ import javax.inject.Singleton
 @Singleton
 class BirthDataRepository @Inject constructor(
     private val dao: BirthDataDao,
-    private val geocodingApi: GeocodingApi,
     private val astroCalculator: AstroCalculator,
     private val chartDisplayPrefs: ChartDisplayPrefs
 ) {
@@ -32,21 +30,10 @@ class BirthDataRepository @Inject constructor(
 
     suspend fun deleteById(id: Long) = dao.deleteById(id)
 
-    suspend fun geocodeCity(city: String, country: String): Result<Pair<Double, Double>> {
-        return try {
-            val query = if (country.isNotBlank()) "$city, $country" else city
-            val results = geocodingApi.searchPlaces(query)
-            if (results.isNotEmpty()) {
-                val lat = results[0].lat.toDouble()
-                val lon = results[0].lon.toDouble()
-                Result.success(Pair(lat, lon))
-            } else {
-                Result.failure(Exception("City not found"))
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
+    /** The chart's houses in the system chosen in Settings; the row itself is always in Placidus. */
+    fun housesOf(e: BirthDataEntity): Houses = astroCalculator.houses(
+        e.yearUtc, e.monthUtc, e.dayUtc, e.hourUtc, e.minutesUtc, e.latitude, e.longitude, chartDisplayPrefs.houseSystemChar,
+    )
 
     suspend fun calculateAndSave(
         name: String,
@@ -78,8 +65,7 @@ class BirthDataRepository @Inject constructor(
             val hourDecimalUtc = hourUtc + minutesUtc / 60.0
 
             val astroData = withContext(Dispatchers.Default) {
-                astroCalculator.calculate(yearUtc, monthUtc, dayUtc, hourDecimalUtc, latitude, longitude,
-                    chartDisplayPrefs.houseSystemChar)
+                astroCalculator.calculate(yearUtc, monthUtc, dayUtc, hourDecimalUtc, latitude, longitude)
             }
 
             val entity = buildEntity(
@@ -95,7 +81,9 @@ class BirthDataRepository @Inject constructor(
             )
 
             val id = if (editId > 0L) {
-                dao.update(entity.copy(id = editId))
+                // The list is ordered by it: a corrected chart keeps its place.
+                val createdAt = dao.getById(editId)?.createdAt ?: entity.createdAt
+                dao.update(entity.copy(id = editId, createdAt = createdAt))
                 editId
             } else {
                 dao.insert(entity)

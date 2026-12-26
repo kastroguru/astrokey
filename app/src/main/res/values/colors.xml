@@ -33,6 +33,8 @@
     <!-- Human Design: the two activation colours, shared by the bodygraph and its gate table -->
     <color name="hd_design">#624477</color>        <!-- dark plum — 88-day design -->
     <color name="hd_personality">#A47D35</color>   <!-- soft bronze gold — natal -->
+    <color name="hd_leap">#F4E8CE</color>          <!-- the three leaps on the path page -->
+    <color name="hd_leap_text">#392D46</color>
 
     <!-- Material theme tokens (Light) -->
     <color name="md_theme_dark_primary">#8E8CEB</color>

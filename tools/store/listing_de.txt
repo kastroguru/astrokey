@@ -1,0 +1,53 @@
+=== SHORT DESCRIPTION (max 80) ===
+Geburtshoroskop, Transite, Synastrie und Human Design in einfachen Worten
+
+=== FULL DESCRIPTION (max 4000) ===
+Astro Key liest Ihnen Ihr Horoskop vor. Zu jeder Stellung gibt es eine Erklärung in Alltagssprache, und jede Position wird mit der Swiss Ephemeris berechnet, dem Rechenwerk professioneller Astrologie-Software. Kein Konto, keine Werbung: Ihre Horoskope bleiben auf Ihrem Telefon.
+
+★ IHR HOROSKOP IN WORTEN
+• Wer Sie sind: Sonne, Mond und Aszendent
+• Wie es sich zeigt: jeder Planet nach Haus und Zeichen, mit über 2.000 eigens geschriebenen Texten
+• Wie es sich entfaltet: das Haus, in dem ein Planet steht, der Herrscher dieses Hauses und der Ort, an dem dieser Herrscher steht
+• Zwei Einstiege: zuerst einfache Worte oder, für Astrologen, zuerst das Horoskop. Sie können jederzeit wechseln
+• Ein Glossar erklärt jedes Wort und Zeichen, auf jedem Bildschirm nur einen Tipp entfernt
+
+★ GEBURTSHOROSKOP
+• Horoskopkreis mit Aspekten, Planetentabelle mit Würden, Häuserspitzen und Aspekttabelle
+• Sonne bis Pluto, Chiron, Nordknoten und Lilith, dazu Aszendent und Medium Coeli
+• Häusersysteme: Placidus, Ganzzeichenhäuser, Koch, Äqual, Regiomontanus, Porphyrius
+• Import Ihrer auf Astro.com gespeicherten Horoskope
+
+★ TRANSITE
+• Die Transite des Tages im Kreis um Ihr Geburtshoroskop, die stärksten zuerst, jeder in einfachen Worten erklärt
+• Sehen Sie, wann ein Transit in den Orbis eintritt, exakt wird und ihn verlässt, auch bei den zusätzlichen Durchgängen eines rückläufigen Planeten
+• Eine Kurve zeigt jeden Zeitraum, in dem der Aspekt wirkt
+• Bewegen Sie sich stunden-, tage-, wochen-, monats- oder jahresweise durch die Zeit
+
+★ SYNASTRIE
+Ein Resonanzwert für zwei Menschen, mit einer Karte für jede Stelle, an der Ihre Horoskope einander antworten, und für die Stellen, an denen sie es nicht tun. Die Karten sprechen über Ihr gemeinsames Leben, nicht über Planeten.
+
+★ HUMAN DESIGN
+• Ihr Typ, Ihre Strategie, Autorität und Ihr Profil, mit einem Beispiel aus dem Leben
+• Wie Sie eine Entscheidung treffen, Schritt für Schritt, nach Ihrer Autorität
+• Ihr Kreuz: 192 Texte über das große Thema eines Lebens
+• Arbeit und Geld: wie Sie am besten arbeiten, wie Sie Ihren Preis festlegen
+• Alle Ihre Tore: die schwache Seite und das Talent eines jeden
+• Wunden und was sie heilt, dazu ein Weg durch elf Stellungen Ihres Horoskops
+• Die vier Pfeile, die Transite von heute, Kindererziehung und eine Karte für zwei Menschen
+
+★ PRIMÄRDIREKTIONEN
+Direktionen nach Placidus (Halbbogen) mit dem Schlüssel des wahren Sonnenbogens im Äquator, dargestellt im Doppelkreis.
+
+★ EREIGNISTAGEBUCH
+Halten Sie die Momente fest, die zählen. Jedes Ereignis bekommt ein eigenes Horoskop, auf Wunsch ein Foto, Schlagwörter und die Verbindung zu der Person, zu der es gehört. Der genaueste Aspekt steht als Satz dabei, sodass sich das Tagebuch auch ohne Kenntnis der Symbole liest.
+
+★ JETZT
+Der Himmel in diesem Augenblick, gemalt, wie er über Ihrem Ort steht: die Höhe der Sonne, die Mondphase, die Planeten über dem Horizont, Sonnenaufgänge und Finsternisse. Auch als Widget für den Startbildschirm.
+
+★ TEILEN UND BEWAHREN
+Machen Sie aus einem Horoskop mit seinen Texten ein PDF oder ein Bild. Sichern Sie alle Horoskope, Ereignisse und Fotos in einer Datei und holen Sie sie auf ein anderes Telefon zurück.
+
+★ PRIVAT VON GRUND AUF
+Keine Anmeldung, kein Konto, keine Werbung. Alles wird auf Ihrem Gerät gespeichert und funktioniert offline. Das Internet dient nur der Suche nach einem Ort.
+
+Sprachen: Deutsch, Englisch und Bulgarisch.

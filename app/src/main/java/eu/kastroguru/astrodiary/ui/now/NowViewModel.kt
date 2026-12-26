@@ -1,18 +1,18 @@
 package eu.kastroguru.astrodiary.ui.now
 
+import eu.kastroguru.astrodiary.data.longDatePattern
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.skedgo.converter.TimezoneMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.data.ChartDisplayPrefs
-import eu.kastroguru.astrodiary.data.LocationCache
-import eu.kastroguru.astrodiary.data.network.GeocodingApi
+import eu.kastroguru.astrodiary.data.NowPlaceStore
+import eu.kastroguru.astrodiary.data.network.FoundPlaces
+import eu.kastroguru.astrodiary.data.network.PlaceFinder
 import eu.kastroguru.astrodiary.data.network.geocodingMessage
-import eu.kastroguru.astrodiary.data.network.searchPlaces
 import eu.kastroguru.astrodiary.data.network.NominatimResult
 import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.domain.model.AstroData
@@ -20,6 +20,7 @@ import eu.kastroguru.astrodiary.domain.sky.SkyCalculator
 import eu.kastroguru.astrodiary.domain.sky.SkyEvent
 import eu.kastroguru.astrodiary.domain.sky.SkyMoment
 import eu.kastroguru.astrodiary.ui.transit.TransitStep
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,14 +40,15 @@ import javax.inject.Inject
 
 data class NowState(
     val astroData: AstroData? = null,
-    val city: String = "Sofia",
-    val country: String = "Bulgaria",
-    val latitude: Double = 42.6977,
-    val longitude: Double = 23.3219,
-    val timezoneId: String = "Europe/Sofia",
+    val city: String,
+    val country: String,
+    val latitude: Double,
+    val longitude: Double,
+    val timezoneId: String,
     val isLoading: Boolean = false,
     val error: String? = null,
-    val geocodingResults: List<NominatimResult> = emptyList(),
+    /** What a search found, until the screen has offered it. */
+    val found: FoundPlaces? = null,
     val selectedStep: TransitStep = TransitStep.DAY,
     val isLive: Boolean = true,
     val dateLabel: String = "",
@@ -59,23 +61,15 @@ data class NowState(
 @HiltViewModel
 class NowViewModel @Inject constructor(
     private val astroCalculator: AstroCalculator,
-    private val geocodingApi: GeocodingApi,
-    private val locationCache: LocationCache,
+    private val placeFinder: PlaceFinder,
     private val chartDisplayPrefs: ChartDisplayPrefs,
+    private val placeStore: NowPlaceStore,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    private val prefs = context.getSharedPreferences("now_settings", Context.MODE_PRIVATE)
-
-    private val _state = MutableStateFlow(
-        NowState(
-            city       = prefs.getString("city",    "Sofia")        ?: "Sofia",
-            country    = prefs.getString("country", "Bulgaria")     ?: "Bulgaria",
-            latitude   = prefs.getFloat("lat",  42.6977f).toDouble(),
-            longitude  = prefs.getFloat("lon",  23.3219f).toDouble(),
-            timezoneId = prefs.getString("tz",  "Europe/Sofia")     ?: "Europe/Sofia"
-        )
-    )
+    private val _state = MutableStateFlow(placeStore.place.let {
+        NowState(city = it.city, country = it.country, latitude = it.latitude, longitude = it.longitude, timezoneId = it.timezoneId)
+    })
     val state: StateFlow<NowState> = _state.asStateFlow()
 
     var selectedTimeMs: Long = System.currentTimeMillis()
@@ -93,6 +87,7 @@ class NowViewModel @Inject constructor(
     private var upcomingKey = ""
 
     private var refreshJob: Job? = null
+    private var chartJob: Job? = null
 
     init { startRefreshing() }
 
@@ -119,13 +114,13 @@ class NowViewModel @Inject constructor(
     }
 
     fun goBack() {
-        selectedTimeMs -= _state.value.selectedStep.millis
+        selectedTimeMs = _state.value.selectedStep.move(selectedTimeMs, -1, placeZone())
         _state.value = _state.value.copy(isLive = false)
         calculateAt(selectedTimeMs)
     }
 
     fun goForward() {
-        selectedTimeMs += _state.value.selectedStep.millis
+        selectedTimeMs = _state.value.selectedStep.move(selectedTimeMs, 1, placeZone())
         _state.value = _state.value.copy(isLive = false)
         calculateAt(selectedTimeMs)
     }
@@ -188,56 +183,53 @@ class NowViewModel @Inject constructor(
 
     private fun calculateAt(ms: Long) {
         lookAtSky(ms)
-        viewModelScope.launch {
+        chartJob?.cancel()                      // a quick second tap must not be overtaken by the first
+        chartJob = viewModelScope.launch {
             try {
                 _state.value = _state.value.copy(isLoading = true, error = null)
+                val (lat, lon) = _state.value.run { latitude to longitude }
                 val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = ms }
-                val data = astroCalculator.calculate(
-                    cal.get(Calendar.YEAR),
-                    cal.get(Calendar.MONTH) + 1,
-                    cal.get(Calendar.DAY_OF_MONTH),
-                    cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0,
-                    _state.value.latitude, _state.value.longitude,
-                    chartDisplayPrefs.houseSystemChar
-                )
-                val dateFmt = SimpleDateFormat("d MMMM yyyy, HH:mm", Locale.getDefault()).apply { timeZone = placeZone() }
+                val data = withContext(Dispatchers.Default) {
+                    astroCalculator.calculate(
+                        cal.get(Calendar.YEAR),
+                        cal.get(Calendar.MONTH) + 1,
+                        cal.get(Calendar.DAY_OF_MONTH),
+                        cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0,
+                        lat, lon,
+                        chartDisplayPrefs.houseSystemChar
+                    )
+                }
+                val dateFmt = SimpleDateFormat(longDatePattern() + ", HH:mm", Locale.getDefault()).apply { timeZone = placeZone() }
                 val label = dateFmt.format(cal.time) +
                         if (_state.value.isLive) context.getString(R.string.now_live_label) else ""
                 _state.value = _state.value.copy(astroData = data, isLoading = false, dateLabel = label)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(isLoading = false, error = e.geocodingMessage(context))
             }
         }
     }
 
-    fun searchCity(city: String, country: String) {
-        // Update city/country fields for later use in selectGeocodingResult
-        _state.value = _state.value.copy(city = city, country = country)
+    /** Only [usePlace] moves the screen: a search given up, or one that failed, leaves it where it was. */
+    fun searchCity(city: String, country: String, online: Boolean = false) {
         viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true, error = null)
             try {
-                val cached = locationCache.get(city, country)
-                if (cached != null) {
-                    applyLocation(city, country, cached.lat, cached.lon, cached.timezoneId)
-                } else {
-                    val q = if (country.isNotBlank()) "$city, $country" else city
-                    _state.value = _state.value.copy(
-                        isLoading = false, geocodingResults = geocodingApi.searchPlaces(q)
-                    )
-                }
+                val found = placeFinder.find(city, country, online)
+                _state.value = _state.value.copy(isLoading = false, found = found)
             } catch (e: Exception) {
                 _state.value = _state.value.copy(isLoading = false, error = e.geocodingMessage(context))
             }
         }
     }
 
-    fun selectGeocodingResult(result: NominatimResult) {
-        val lat = result.lat.toDouble(); val lon = result.lon.toDouble()
-        val tz  = TimezoneMapper.latLngToTimezoneString(lat, lon).takeIf { it.isNotBlank() } ?: fallbackTz(lon)
-        val city = _state.value.city; val country = _state.value.country
-        locationCache.put(city, country, lat, lon, tz)
-        _state.value = _state.value.copy(geocodingResults = emptyList())
-        applyLocation(city, country, lat, lon, tz)
+    fun placesShown() { _state.value = _state.value.copy(found = null) }
+    fun errorShown() { _state.value = _state.value.copy(error = null) }
+
+    fun usePlace(found: FoundPlaces, place: NominatimResult, timezoneId: String) {
+        placeFinder.remember(found, place, timezoneId)
+        applyLocation(found.city, found.country, place.lat.toDouble(), place.lon.toDouble(), timezoneId)
     }
 
     private fun applyLocation(city: String, country: String, lat: Double, lon: Double, tz: String) {
@@ -245,16 +237,8 @@ class NowViewModel @Inject constructor(
             city = city, country = country, latitude = lat, longitude = lon, timezoneId = tz,
             isLoading = false
         )
-        prefs.edit()
-            .putString("city", city).putString("country", country)
-            .putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat())
-            .putString("tz", tz).apply()
+        placeStore.place = NowPlaceStore.Place(city, country, lat, lon, tz)
         calculateNow()
-    }
-
-    private fun fallbackTz(lon: Double): String {
-        val h = Math.round(lon / 15.0).toInt()
-        return if (h >= 0) "GMT+$h" else "GMT$h"
     }
 
     override fun onCleared() { super.onCleared(); refreshJob?.cancel() }

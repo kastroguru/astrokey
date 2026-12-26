@@ -13,7 +13,9 @@ import eu.kastroguru.astrodiary.domain.humandesign.HumanDesignCalculator
 import eu.kastroguru.astrodiary.domain.humandesign.HumanDesignChart
 import eu.kastroguru.astrodiary.domain.humandesign.analyseConnection
 import eu.kastroguru.astrodiary.domain.humandesign.transitGatesFor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,17 +71,24 @@ class HumanDesignViewModel @Inject constructor(
         show(entity)
     }
 
+    private var chartJob: Job? = null
+    private var partnerJob: Job? = null
+
     private fun show(entity: BirthDataEntity) {
+        chartJob?.cancel()
+        partnerJob?.cancel()
         // The partner belongs to the previous person's comparison — drop it rather than showing a
         // connection chart nobody asked for.
         _state.value = _state.value.copy(
             selected = entity, isLoading = true, error = null, partner = null, connection = null
         )
-        viewModelScope.launch {
+        chartJob = viewModelScope.launch {
             try {
                 val chart = withContext(Dispatchers.Default) { hdCalculator.compute(entity) }
                 val transits = withContext(Dispatchers.Default) { todaysGates(chart) }
                 _state.value = _state.value.copy(chart = chart, transitGates = transits, isLoading = false)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(isLoading = false, error = e.message)
             }
@@ -88,18 +97,22 @@ class HumanDesignViewModel @Inject constructor(
 
     /** Pick (or clear, with null) the second person of the connection chart. */
     fun selectPartner(entity: BirthDataEntity?) {
-        val mine = _state.value.chart
-        if (entity == null || mine == null) {
+        partnerJob?.cancel()
+        if (entity == null || _state.value.chart == null) {
             _state.value = _state.value.copy(partner = null, connection = null)
             return
         }
-        _state.value = _state.value.copy(partner = entity)
-        viewModelScope.launch {
+        _state.value = _state.value.copy(partner = entity, connection = null)
+        partnerJob = viewModelScope.launch {
             try {
+                chartJob?.join()                // until then the chart is still the previous person's
+                val mine = _state.value.chart ?: return@launch
                 val analysis = withContext(Dispatchers.Default) {
                     analyseConnection(mine, hdCalculator.compute(entity))
                 }
                 _state.value = _state.value.copy(connection = analysis)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(connection = null, error = e.message)
             }

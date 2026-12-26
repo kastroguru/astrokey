@@ -107,6 +107,9 @@ TEXT = {
     "bg": dict(a="Астро", b="Ключ",
                l1="Натален хороскоп · Транзити", l2="Хюман дизайн · Синастрия",
                v="Вашето небе, обяснено с прости думи"),
+    "de": dict(a="Astro", b="Key",
+               l1="Geburtshoroskop · Transite", l2="Human Design · Synastrie",
+               v="Ihr Himmel, in einfachen Worten erklärt"),
 }
 
 
@@ -146,7 +149,7 @@ svg.layer{{position:absolute;inset:0}}
 .copy{{position:absolute;left:92px;top:96px;width:470px}}
 .brand{{display:flex;align-items:center;gap:16px}}
 .icon{{width:70px;height:70px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,214,120,.65),0 0 28px rgba(255,200,80,.45)}}
-.word{{font-weight:900;font-size:{68 if lang=='en' else 57}px;line-height:1;letter-spacing:-1.5px;color:#fff;white-space:nowrap;
+.word{{font-weight:900;font-size:{57 if lang=='bg' else 68}px;line-height:1;letter-spacing:-1.5px;color:#fff;white-space:nowrap;
   text-shadow:0 2px 18px rgba(0,0,0,.45)}}
 .word b{{position:relative;font-weight:900;color:#FFD54A;background:linear-gradient(180deg,#FFF4C2 0%,#FFE27A 35%,#FFCB3D 70%,#F7B21C 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-shadow:none}}
 .word b::before{{content:attr(data-t);position:absolute;left:0;top:0;z-index:-1;-webkit-text-fill-color:rgba(255,200,60,.0);text-shadow:0 0 22px rgba(255,190,40,.55)}}

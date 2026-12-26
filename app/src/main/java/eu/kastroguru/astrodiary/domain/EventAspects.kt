@@ -15,7 +15,7 @@ object EventAspects {
 
     data class TightAspect(val pointA: String, val pointB: String, val angle: Int, val orb: Double)
 
-    /** Aspect points for an event: the 13 planets plus the Ascendant (cusp 1) and MC (cusp 10). */
+    /** The 13 planets plus the Ascendant and the MC, which are cusps 1 and 10 because rows are stored in Placidus. */
     fun pointsOf(e: HistoryEventEntity): LinkedHashMap<String, Double> = linkedMapOf(
         "sun" to e.sunD, "moon" to e.moonD, "mercury" to e.mercuryD, "venus" to e.venusD,
         "mars" to e.marsD, "jupiter" to e.jupiterD, "saturn" to e.saturnD, "uranus" to e.uranusD,

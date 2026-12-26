@@ -28,12 +28,14 @@ import eu.kastroguru.astrodiary.ui.export.ExportDoc
 import eu.kastroguru.astrodiary.ui.export.ChartFacts
 import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.data.ChartDisplayPrefs
-import eu.kastroguru.astrodiary.data.network.NominatimResult
+import eu.kastroguru.astrodiary.data.network.FoundPlaces
+import eu.kastroguru.astrodiary.data.network.placeName
 import eu.kastroguru.astrodiary.databinding.FragmentNowBinding
 import eu.kastroguru.astrodiary.domain.sky.SkyEvent
 import eu.kastroguru.astrodiary.ui.chart.PlanetRowAdapter
 import eu.kastroguru.astrodiary.ui.chart.populatePlanetTable
 import eu.kastroguru.astrodiary.ui.chart.setupPlanetTable
+import eu.kastroguru.astrodiary.ui.common.PlacePicker
 import eu.kastroguru.astrodiary.ui.transit.TransitStep
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,7 +56,6 @@ class NowFragment : Fragment(), Exportable {
     @Inject lateinit var chartDisplayPrefs: ChartDisplayPrefs
 
     private val chipButtons = mutableListOf<MaterialButton>()
-    private var lastShownResultsSize = 0
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentNowBinding.inflate(inflater, container, false)
@@ -71,6 +72,10 @@ class NowFragment : Fragment(), Exportable {
         // Toggle city search section
         binding.btnEditLocation.setOnClickListener {
             val expanding = binding.layoutCitySearch.visibility != View.VISIBLE
+            if (expanding) {      // only here: filled in on every refresh, the old name came back while typing
+                binding.editCity.setText(viewModel.state.value.city)
+                binding.editCountry.setText(viewModel.state.value.country)
+            }
             binding.layoutCitySearch.visibility = if (expanding) View.VISIBLE else View.GONE
             binding.btnEditLocation.setImageResource(
                 if (expanding) android.R.drawable.ic_menu_close_clear_cancel else R.drawable.ic_edit
@@ -78,16 +83,7 @@ class NowFragment : Fragment(), Exportable {
         }
 
         // Location search
-        binding.buttonSearchCity.setOnClickListener {
-            val city    = binding.editCity.text.toString().trim()
-            val country = binding.editCountry.text.toString().trim()
-            if (city.isBlank()) {
-                Snackbar.make(binding.root, R.string.enter_city_name, Snackbar.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            lastShownResultsSize = 0
-            viewModel.searchCity(city, country)
-        }
+        binding.buttonSearchCity.setOnClickListener { searchPlace() }
         binding.buttonRefresh.setOnClickListener { viewModel.calculateNow() }
 
         // Time navigation
@@ -102,22 +98,16 @@ class NowFragment : Fragment(), Exportable {
                 viewModel.state.collect { state ->
                     binding.progressBar.isVisible = state.isLoading
 
-                    state.error?.let { Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG).show() }
+                    state.error?.let { Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG).show(); viewModel.errorShown() }
 
                     // Real current time at location
                     val tz = TimeZone.getTimeZone(state.timezoneId)
                     val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).apply { timeZone = tz }
                     binding.textCurrentTime.text = sdf.format(Date())
-                    binding.textLocation.text = "${state.city}, ${state.country}  (%.4f, %.4f)".format(state.latitude, state.longitude)
+                    binding.textLocation.text = placeName(state.city, state.country) + "  (%.4f, %.4f)".format(state.latitude, state.longitude)
                     binding.textTimezone.text = state.timezoneId
 
-                    if (binding.editCity.text.isNullOrBlank())    binding.editCity.setText(state.city)
-                    if (binding.editCountry.text.isNullOrBlank()) binding.editCountry.setText(state.country)
-
-                    if (state.geocodingResults.size != lastShownResultsSize && state.geocodingResults.isNotEmpty()) {
-                        lastShownResultsSize = state.geocodingResults.size
-                        showGeocodingPicker(state.geocodingResults)
-                    }
+                    state.found?.let { viewModel.placesShown(); choosePlace(it) }
 
                     // Date label for selected chart time
                     binding.tvNowDate.text = state.dateLabel
@@ -216,10 +206,12 @@ class NowFragment : Fragment(), Exportable {
 
         val defaultIdx = TransitStep.values().indexOf(TransitStep.DAY)
         if (defaultIdx >= 0) {
-            binding.chipScrollView.post {
+            // Captured: the block may run after the view, and with it the binding, is gone.
+            val scroll = binding.chipScrollView
+            scroll.post {
                 val chip = chipButtons[defaultIdx]
-                val scrollX = (chip.left - binding.chipScrollView.width / 2 + chip.width / 2).coerceAtLeast(0)
-                binding.chipScrollView.scrollTo(scrollX, 0)
+                val scrollX = (chip.left - scroll.width / 2 + chip.width / 2).coerceAtLeast(0)
+                scroll.scrollTo(scrollX, 0)
             }
         }
     }
@@ -235,18 +227,19 @@ class NowFragment : Fragment(), Exportable {
         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
     }
 
-    private fun showGeocodingPicker(results: List<NominatimResult>) {
-        if (results.isEmpty()) return
-        androidx.appcompat.app.AlertDialog.Builder(requireContext())
-            .setTitle(R.string.select_location)
-            .setItems(results.map { it.displayName }.toTypedArray()) { _, idx ->
-                viewModel.selectGeocodingResult(results[idx])
-                lastShownResultsSize = 0
-                binding.layoutCitySearch.visibility = View.GONE
-                binding.btnEditLocation.setImageResource(R.drawable.ic_edit)
-            }
-            .show()
+    private fun searchPlace(online: Boolean = false) {
+        val city = binding.editCity.text.toString().trim()
+        val country = binding.editCountry.text.toString().trim()
+        if (city.isBlank()) Snackbar.make(binding.root, R.string.enter_city_name, Snackbar.LENGTH_SHORT).show()
+        else viewModel.searchCity(city, country, online)
     }
+
+    private fun choosePlace(found: FoundPlaces) =
+        PlacePicker.choose(binding.root, found, searchAgain = { searchPlace(online = true) }) { place, timezoneId ->
+            viewModel.usePlace(found, place, timezoneId)
+            binding.layoutCitySearch.visibility = View.GONE
+            binding.btnEditLocation.setImageResource(R.drawable.ic_edit)
+        }
 
     override fun onResume() {
         super.onResume()

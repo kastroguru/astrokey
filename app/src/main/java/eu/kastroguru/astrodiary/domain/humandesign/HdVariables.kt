@@ -13,9 +13,10 @@ package eu.kastroguru.astrodiary.domain.humandesign
  *                                     which is more than stored charts can honestly carry.
  *
  * Birth-time tolerance that follows (the Sun moves ~0.9856°/day):
- *   colour ≈ 3.8 h,  tone ≈ 38 min.  The Nodes crawl (~0.053°/day), so node-derived values
- *   tolerate several days. Determination and Environment are read to the tone, so they are the
- *   two that need a birth time accurate to about half an hour — see [needsExactBirthTime].
+ *   colour ≈ 3.8 h,  tone ≈ 38 min.  The Nodes crawl (~0.03–0.19°/day): colour ≈ a day or
+ *   more, tone ≈ several hours. A position error of a few thousandths can still turn an arrow.
+ *   Determination and Environment are read to the tone; the first needs a birth time accurate
+ *   to about half an hour — see [needsExactBirthTime].
  *
  * Sources (fixed by the system, not by us):
  *   Determination ← colour+tone of the DESIGN Sun

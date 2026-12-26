@@ -1,5 +1,6 @@
 package eu.kastroguru.astrodiary.domain.model
 
+import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import kotlin.math.abs
 
 object ChartUtil {
@@ -41,17 +42,17 @@ object ChartUtil {
     }
 
     /**
-     * Part of Fortune calculation.
-     * Day chart (Sun in houses 7–12): ASC + Moon − Sun.
-     * Night chart (Sun in houses 1–6): ASC + Sun − Moon.
+     * Part of Fortune: by day Ascendant + Moon − Sun, by night Ascendant + Sun − Moon.
+     * The horizon tells day from night, not the Sun's house: a Whole Sign house can lie on both sides of it.
      */
-    fun partOfFortune(asc: Double, sun: Double, moon: Double, sunHouse: Int, cusps: List<Double>): PlanetPosition {
-        val isDay = sunHouse in 7..12
+    fun partOfFortune(houses: Houses, sun: Double, moon: Double): PlanetPosition {
+        val asc   = houses.ascendant
+        val isDay = norm(sun - asc) >= 180.0
         val pof   = norm(if (isDay) asc + moon - sun else asc + sun - moon)
         val si    = (pof / 30.0).toInt().coerceIn(0, 11)
         val deg   = (pof % 30.0).toInt()
         val min   = ((pof % 30.0 - deg) * 60.0).toInt()
-        return PlanetPosition(pof, si + 1, deg, min, house(pof, cusps))
+        return PlanetPosition(pof, si + 1, deg, min, AstroCalculator.planetHouse(pof, houses.cusps))
     }
 
     /** Returns the Unicode glyph for a major aspect, or null if no major aspect in range. */
@@ -69,12 +70,4 @@ object ChartUtil {
     }
 
     private fun norm(a: Double): Double { var x = a % 360.0; if (x < 0) x += 360.0; return x }
-
-    private fun house(lon: Double, cusps: List<Double>): Int {
-        for (i in 0 until 12) {
-            val s = cusps[i]; val e = cusps[(i + 1) % 12]
-            if (if (e > s) lon >= s && lon < e else lon >= s || lon < e) return i + 1
-        }
-        return 1
-    }
 }

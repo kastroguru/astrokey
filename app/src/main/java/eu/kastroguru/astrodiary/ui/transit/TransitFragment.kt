@@ -156,11 +156,13 @@ class TransitFragment : Fragment(), Exportable {
         // Scroll to show the default selected chip (DAY) after layout is complete
         val defaultIdx = TransitStep.values().indexOf(TransitStep.DAY)
         if (defaultIdx >= 0 && defaultIdx < chipButtons.size) {
-            binding.chipScrollView.post {
+            // Captured: the block may run after the view, and with it the binding, is gone.
+            val scroll = binding.chipScrollView
+            scroll.post {
                 val chip = chipButtons[defaultIdx]
-                val scrollX = (chip.left - binding.chipScrollView.width / 2 + chip.width / 2)
+                val scrollX = (chip.left - scroll.width / 2 + chip.width / 2)
                     .coerceAtLeast(0)
-                binding.chipScrollView.scrollTo(scrollX, 0)
+                scroll.scrollTo(scrollX, 0)
             }
         }
     }
@@ -188,10 +190,9 @@ class TransitFragment : Fragment(), Exportable {
         binding.pdWheel.visibility         = if (pd) View.VISIBLE else View.GONE
         var pdAspectItems = emptyList<TransitAspect>()
         if (pd) {
-            binding.pdWheel.ascendant       = state.pdAscendant
+            binding.pdWheel.houses          = state.pdHouses
             binding.pdWheel.natalLongitudes = state.pdNatalLongitudes
             binding.pdWheel.directed        = state.pdDirected
-            binding.pdWheel.houseCusps      = state.pdCusps
             // Readout below the wheel: current age + directed arc, plus the marker legend.
             binding.tvTransitSummary.text = getString(
                 R.string.pd_age_arc,
@@ -281,8 +282,9 @@ class TransitFragment : Fragment(), Exportable {
         // Wire the transit wheel and the strip
         val natal = state.natalData
         val transit = state.transitAstro
-        if (natal != null && transit != null && state.natalCusps.size == 12) {
-            binding.aspectsChart.natalCusps = state.natalCusps
+        val natalHouses = state.natalHouses
+        if (natal != null && transit != null && natalHouses != null) {
+            binding.aspectsChart.natalCusps = natalHouses.cusps
             val natalPlanets = mapOf(
                 "sun" to natal.sunD, "moon" to natal.moonD,
                 "mercury" to natal.mercuryD, "venus" to natal.venusD,
@@ -294,7 +296,7 @@ class TransitFragment : Fragment(), Exportable {
             )
             binding.aspectsChart.natalPlanets = natalPlanets
             binding.aspectsChart.transitData = transit
-            binding.transitWheel.natalCusps = state.natalCusps
+            binding.transitWheel.natalHouses = natalHouses
             binding.transitWheel.natalPlanets = natalPlanets
             binding.transitWheel.transitData = transit
             binding.transitWheel.links = state.aspects.map {

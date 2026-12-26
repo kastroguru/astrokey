@@ -39,6 +39,7 @@ class AstroChartView @JvmOverloads constructor(
     private val R_HOUSE    = 0.565f  // outer edge of the house-number band
     private val R_HNUM     = 0.530f
     private val R_ASPECT   = 0.495f  // aspect lines end here
+    private val R_ANGLE    = 0.455f  // names of the angles that are no cusp
 
     // ── Aspect definitions ────────────────────────────────────────────────────
     private data class AspectDef(val angle: Int, val orb: Float, val width: Float)
@@ -161,7 +162,7 @@ class AstroChartView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f; val cy = height / 2f; val r = min(cx, cy) * 0.955f
-        val asc = astroData?.cusps?.getOrNull(0) ?: 0.0
+        val asc = astroData?.houses?.ascendant ?: 0.0
         val angle = { ecliptic: Double -> chartAngle(ecliptic, asc) }
         canvas.save()
         canvas.translate(tx, ty)
@@ -174,6 +175,7 @@ class AstroChartView @JvmOverloads constructor(
         WheelArt.ring(canvas, cx, cy, r * R_HOUSE)
         WheelArt.ring(canvas, cx, cy, r * R_ASPECT)
         drawAspects(canvas, cx, cy, r, asc)
+        astroData?.let { WheelArt.angleNames(canvas, cx, cy, r * R_ANGLE, r * 0.042f, it.houses.lines, angle) }
         drawPlanets(canvas, cx, cy, r, asc)
         selected?.let { drawSelection(canvas, cx, cy, r, it) }
 
@@ -181,24 +183,25 @@ class AstroChartView @JvmOverloads constructor(
     }
 
     private fun drawHouseDivisions(canvas: Canvas, cx: Float, cy: Float, r: Float, asc: Double) {
-        val cusps = astroData?.cusps ?: return
+        val houses = astroData?.houses ?: return
         // The band that carries the numbers, faintly tinted so they read as a scale of their own
         canvas.drawCircle(cx, cy, r * (R_HOUSE + R_ASPECT) / 2f, mk {
             style = Paint.Style.STROKE; strokeWidth = r * (R_HOUSE - R_ASPECT); color = Color.parseColor("#F0EDF8")
         })
         houseNumPnt.textSize = r * 0.042f
         houseNumPnt.typeface = boldFont
-        for (i in 0 until 12) {
-            val angle = chartAngle(cusps[i], asc)
+        for (line in houses.lines) {
             // A cusp takes the colour of its sign's element; the four angles stay thicker
-            val angular = i % 3 == 0
+            val angular = line.angle != null
             val pnt = if (angular) axisPnt else housePnt
-            pnt.color = elementColor(ZodiacSign.fromDegree(cusps[i].mod(360.0)).element)
+            pnt.color = elementColor(ZodiacSign.fromDegree(line.longitude.mod(360.0)).element)
             pnt.alpha = if (angular) 255 else 150
-            WheelArt.spoke(canvas, cx, cy, r * (R_SIGN_IN - 0.004f), r * (if (angular) R_ASPECT else R_HOUSE), angle, pnt)
-            val mid = midBetween(cusps[i], cusps[(i + 1) % 12])
-            val (hx, hy) = pt(cx, cy, r * R_HNUM, chartAngle(mid, asc))
-            canvas.drawText("${i + 1}", hx, hy + houseNumPnt.textSize * 0.36f, houseNumPnt)
+            WheelArt.spoke(canvas, cx, cy, r * (R_SIGN_IN - 0.004f), r * (if (angular) R_ASPECT else R_HOUSE),
+                chartAngle(line.longitude, asc), pnt)
+        }
+        for (house in 1..12) {
+            val (hx, hy) = pt(cx, cy, r * R_HNUM, chartAngle(houses.numberAt(house), asc))
+            canvas.drawText("$house", hx, hy + houseNumPnt.textSize * 0.36f, houseNumPnt)
         }
     }
 
@@ -214,9 +217,8 @@ class AstroChartView @JvmOverloads constructor(
         }
         val points = Planet.values().filter { it.key !in excluded }
             .mapNotNull { p -> data.planets[p.key]?.let { p.key to it.absoluteDegree } }.toMutableList()
-        val cusps = data.cusps
-        for ((key, i) in listOf("asc" to 0, "dsc" to 6, "mc" to 9, "ic" to 3))
-            if (prefs.getBoolean(key, false) && cusps.size > i) points += key to cusps[i]
+        for ((key, longitude) in data.houses.angles)
+            if (prefs.getBoolean(key, false)) points += key to longitude
 
         return buildList {
             for (i in points.indices) for (j in i + 1 until points.size) {
@@ -264,7 +266,7 @@ class AstroChartView @JvmOverloads constructor(
         hits.clear()
         val entries = Planet.values().mapNotNull { p -> data.planets[p.key]?.let { p to it } }
         val trueAngles = entries.map { chartAngle(it.second.absoluteDegree, asc) }
-        val displayAngles = resolveCollisions(trueAngles)
+        val displayAngles = spreadOnCircle(trueAngles, LABEL_SEP)
         val chosen = selected
         val related = if (chosen == null) emptySet() else
             contacts().filter { it.a == chosen || it.b == chosen }.flatMap { listOf(it.a, it.b) }.toSet() + chosen
@@ -341,48 +343,6 @@ class AstroChartView @JvmOverloads constructor(
         canvas.drawText(house, cx, cy + r * 0.098f, body)
     }
 
-    /**
-     * Spread planet canvas angles so no two are closer than MIN_SEP.
-     * Uses a cluster-expansion sweep: each pass finds groups of planets that are
-     * too close, spreads them evenly around their centroid, then re-centres.
-     * Handles any number of planets in the same sign correctly.
-     */
-    private fun resolveCollisions(angles: List<Double>, minSep: Double = 9.5): List<Double> {
-        val n = angles.size
-        if (n <= 1) return angles
-
-        val indexed = angles.mapIndexed { i, a -> i to a }.sortedBy { it.second }
-        val disp = indexed.map { it.second }.toMutableList()
-
-        // Multiple passes: find clusters and expand them evenly
-        repeat(50) {
-            var i = 0
-            while (i < n) {
-                // Grow a cluster: consecutive planets within minSep of each other
-                val cluster = mutableListOf(i)
-                while (cluster.last() < n - 1) {
-                    val next = cluster.last() + 1
-                    if (((disp[next] - disp[cluster.last()] + 360.0) % 360.0) < minSep)
-                        cluster.add(next)
-                    else break
-                }
-                if (cluster.size > 1) {
-                    // Spread evenly around cluster centroid
-                    val centroid = cluster.map { disp[it] }.average()
-                    val halfSpan  = minSep * (cluster.size - 1) / 2.0
-                    cluster.forEachIndexed { idx, pidx ->
-                        disp[pidx] = (centroid - halfSpan + idx * minSep + 360.0) % 360.0
-                    }
-                }
-                i += cluster.size
-            }
-        }
-
-        val result = DoubleArray(n)
-        indexed.forEachIndexed { si, (oi, _) -> result[oi] = disp[si] }
-        return result.toList()
-    }
-
     /** Shortest angular distance between two canvas angles (0–180). */
     private fun angDist(a: Double, b: Double): Double {
         val d = ((b - a + 360.0) % 360.0)
@@ -417,14 +377,11 @@ class AstroChartView @JvmOverloads constructor(
         return cx + r * cos(a).toFloat() to cy + r * sin(a).toFloat()
     }
 
-    private fun midBetween(a: Double, b: Double): Double {
-        val d = ((b - a) % 360.0 + 360.0) % 360.0
-        return (a + d / 2.0) % 360.0
-    }
-
     private companion object {
         val RETROGRADE = Color.parseColor("#D8404A")
         val STATIONARY = Color.parseColor("#E08A1E")
+        /** Smallest angle between two planet labels. */
+        const val LABEL_SEP = 9.5
     }
 }
 

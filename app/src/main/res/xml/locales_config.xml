@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The finished languages of AppLanguage; TranslationsTest compares the two. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="bg"/>
     <locale android:name="en"/>
+    <locale android:name="de"/>
+    <locale android:name="fr"/>
 </locale-config>

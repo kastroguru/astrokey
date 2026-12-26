@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Astro Key</string>
     <string name="widget_description">Shows current planetary positions on your home screen</string>
+    <string name="widget_title">☽ Planets now</string>
 
     <!-- Navigation -->
     <string name="birth_data">Birth Data</string>
@@ -44,6 +45,10 @@
     <string name="timezone">Timezone</string>
     <string name="search_city">Search City</string>
     <string name="select_location">Select Location</string>
+    <string name="place_search_again">Search again</string>
+    <string name="place_changed_title">Is this the same place?</string>
+    <string name="place_changed_message">The coordinates belong to %1$s, but the city now reads %2$s. The chart is calculated from the coordinates.</string>
+    <string name="place_keep">Keep the coordinates</string>
     <string name="calculate_and_save">Calculate &amp; Save</string>
     <string name="location_selected" formatted="false">Location: %.4f, %.4f</string>
     <string name="timezone_select_first">Timezone: select a location first</string>
@@ -200,7 +205,7 @@
     <string name="gdpr_data_usage">GDPR &amp; Data Usage</string>
 
     <!-- Legal: Terms & Conditions -->
-    <string name="legal_terms_text">TERMS &amp; CONDITIONS\n\nLast updated: June 2026\n\n1. ACCEPTANCE OF TERMS\nBy using Astro Key you agree to these Terms and Conditions. If you do not agree, please uninstall the app.\n\n2. USE OF THE APP\nAstro Key is provided for personal, non-commercial use only. You may not use the app for any unlawful purpose.\n\n3. DATA STORAGE\nAll data you enter — birth charts, events, notes — is stored locally on your device. We do not collect, access, or transmit your personal data to any external server.\n\n4. ACCURACY OF ASTROLOGICAL DATA\nAstro Key uses the Swiss Ephemeris library for planetary calculations, which provides highly accurate astronomical positions. Astrological interpretations are for personal reflection and entertainment purposes only. We make no claims regarding the accuracy or validity of astrological predictions.\n\n5. INTELLECTUAL PROPERTY\nAll content, design, and code in Astro Key is the intellectual property of the developer. You may not copy, modify, or redistribute any part of the application.\n\n6. LIMITATION OF LIABILITY\nThe app is provided \"as is\" without warranty of any kind. The developer is not liable for any damages arising from your use of the app.\n\n7. CHANGES TO TERMS\nWe reserve the right to update these Terms at any time. Continued use of the app after changes constitutes acceptance of the new Terms.\n\n8. CONTACT\nFor questions: kastroguru@gmail.com</string>
+    <string name="legal_terms_text">TERMS &amp; CONDITIONS\n\nLast updated: December 2026\n\n1. ACCEPTANCE OF TERMS\nBy using Astro Key you agree to these Terms and Conditions. If you do not agree, please uninstall the app.\n\n2. USE OF THE APP\nYou may use Astro Key for yourself or in your work. When using it you are responsible for complying with the law.\n\n3. DATA STORAGE\nAll data you enter — birth charts, events, notes — is stored locally on your device. We do not collect, access, or transmit your personal data to any external server.\n\n4. ACCURACY OF ASTROLOGICAL DATA\nAstro Key uses the Swiss Ephemeris library for planetary calculations, which provides highly accurate astronomical positions. Astrological interpretations are for personal reflection and entertainment purposes only. We make no claims regarding the accuracy or validity of astrological predictions.\n\n5. COPYRIGHT AND LICENCE\nAstro Key is © Krasen Dimkov (Kastro Guru) and is free software under the GNU Affero General Public License, version 3 (AGPL-3.0). You may copy, modify, and redistribute it under the terms of that licence. Where these Terms and the licence differ, the licence applies. You will find the licence and the complete source code at the bottom of Settings.\n\n6. LIMITATION OF LIABILITY\nThe app is provided \"as is\" without warranty of any kind. The developer is not liable for any damages arising from your use of the app.\n\n7. CHANGES TO TERMS\nWe reserve the right to update these Terms at any time. Continued use of the app after changes constitutes acceptance of the new Terms.\n\n8. CONTACT\nFor questions: kastroguru@gmail.com</string>
 
     <!-- Legal: Privacy Policy -->
     <string name="legal_privacy_text">PRIVACY POLICY\n\nLast updated: June 2026\n\n1. OVERVIEW\nAstro Key is designed with privacy as a core principle. All data is stored locally on your device and never transmitted to external servers.\n\n2. DATA WE STORE\nThe app stores only data you explicitly enter:\n- Names and birth dates for astrological charts\n- Geographic locations used for chart calculations\n- Personal diary entries and event notes\n- App settings and preferences\n\n3. HOW WE USE YOUR DATA\nYour data is used solely to calculate and display astrological charts and diary entries within the app. It is never used for advertising, analytics, or any other purpose.\n\n4. DATA SHARING\nWe do not sell, share, or transmit your data to any third party under any circumstances.\n\n5. DATA STORAGE\nAll data is stored in a local SQLite database on your device. Android\'s Auto Backup feature may sync this database to your Google account — this is controlled entirely by your Android device settings and Google\'s own privacy policy.\n\n6. YOUR RIGHTS\nYou can view, edit, or delete any of your data at any time from within the app. Uninstalling the app removes all locally stored data.\n\n7. CHILDREN\'S PRIVACY\nThis app is not directed at children under 13. We do not knowingly collect data from children.\n\n8. CONTACT\nFor privacy questions: kastroguru@gmail.com</string>
@@ -228,13 +233,14 @@
     <string name="import_section_desc">Import saved birth charts from astro.com</string>
     <string name="import_astrocom_btn">Import from Astro.com</string>
     <string name="import_astrocom_title">Import from Astro.com</string>
-    <string name="import_instructions">1. Log in to astro.com and go to My Astro → Stored Astro Data.\n\n2. Click the AAF button to switch the list to AAF export format.\n\n3. Select and copy all lines beginning with #A93: (you can select and copy the entire page).\n\n4. Paste the copied text into the field below and tap Import.</string>
+    <string name="import_instructions">1. Log in to astro.com and go to My Astro → Stored Astro Data.\n\n2. Click the AAF button to switch the list to AAF export format.\n\n3. Select and copy all lines beginning with #A93: and #B93: (you can select and copy the entire page).\n\n4. Paste the copied text into the field below and tap Import.</string>
     <string name="import_paste_hint">Paste AAF data here…</string>
     <string name="import_btn">Import</string>
     <string name="import_no_data">No valid AAF records found. Make sure to paste lines that start with #A93:</string>
     <string name="import_progress">Importing %1$d of %2$d…</string>
-    <string name="import_success">Successfully imported %1$d chart(s)</string>
-    <string name="import_partial">Imported %1$d chart(s), %2$d failed</string>
+    <string name="import_added">Imported charts: %1$d</string>
+    <string name="import_skipped">Already on the phone, skipped: %1$d</string>
+    <string name="import_refused">Could not be imported: %1$d (%2$s). Check the date, the time and the place.</string>
 
     <!-- Planet names -->
     <string name="planet_sun">Sun</string>
@@ -328,14 +334,14 @@
     <string name="help_birth_data_form">Enter the date, the time and the place of birth. The time matters: it decides the Ascendant and the houses, so an hour off changes the chart. Type the city and tap Search — that fills in the coordinates and the time zone for you.</string>
     <string name="help_birth_data_detail">The chart wheel for this person, with the birth data underneath. "House cusps" are the boundaries of the twelve houses — the areas of life the chart is divided into. Tap the wheel, or Chart, to open it full screen.</string>
     <string name="help_chart">The wheel of the sky at that moment. The coloured ring on the outside holds the twelve signs; the numbered slices inside are the houses; the symbols are the planets, placed where they were. The lines across the middle are aspects — the angles between planets. The table underneath says the same thing in numbers. The arrow in the bar above makes a PDF with the texts, or a picture, to share or save.</string>
-    <string name="help_planet_table">Where every planet stood: its sign, its exact degree, and the house it fell in. "Dign." is dignity — whether a planet is comfortable in that sign. The grid at the bottom shows which planets form aspects to each other.</string>
+    <string name="help_planet_table">Where every planet stood: its sign, its exact degree, and the house it fell in. "Dign." is dignity — whether a planet is comfortable in that sign. Tap the header of the table for the meaning of every column. The grid at the bottom shows which planets form aspects to each other.</string>
     <string name="help_event_list">Your diary. Every event you record keeps the sky of that moment, so you can look back and see what was happening above. Each cell shows the closest aspect at that time — or your own photo if you added one — with the sun sign, moon sign, place and date underneath. Use the two dropdowns to narrow the list down to one person or one tag.</string>
     <string name="help_event_form">Record something that happened: what, when and where. Attaching it to a person links it to their chart; a photo replaces the generated artwork in the gallery. Tags are your own words, separated by commas.</string>
     <string name="help_event_detail">Everything you saved about this event, plus what the sky was doing at that moment, said in words. Chart and Table open the full chart for that exact time.</string>
     <string name="help_now">The sky as it stands over the place you set, drawn for the exact moment: the height of the Sun, the phase of the Moon and the planets that are up. Below it is the chart of the same moment. Use the arrows to step through time, by hour, day or week, and the \"now\" button to come back. Under the arrows you will find what is special in the sky now and what comes next; tap an event to move the chart to its moment and see how it looks. The arrow in the bar above makes a PDF with the texts, or a picture, to share or save.</string>
     <string name="help_transits">Where the planets are today compared with the birth chart you pick at the top. The list underneath shows the aspects that are active now, with how exact each one is and whether it is still building or already fading. Tap any row for the full explanation and its dates. The dropdown also switches to primary directions, a slower technique that moves the whole chart forward through life. The arrow in the bar above makes a PDF with the texts, or a picture, to share or save.</string>
     <string name="help_aspect_detail">What this particular meeting between two planets means, and when it matters: the day it comes into range, the day it is exact, and the day it fades. Outer planets often perfect the same aspect three times, because they turn back over the same degree — when that happens, the theme returns.</string>
-    <string name="help_human_design">The menu above the chart slides sideways: your type with an example from life, the four arrows, your gates, the wounds and what heals them, the path through eleven planets, today, and you with another person. Under “Chart” is the bodygraph made from the same birth data. The shapes are centers and the lines between them are channels; tap a center or a gate to read about it. Beside the figure are the planets: Design on the left, Personality on the right. The stories are invented examples. The arrow in the bar above makes a PDF with the texts, or a picture, to share or save.</string>
+    <string name="help_human_design">The menu above the chart slides sideways: your type with an example from life, a step-by-step way to decide and what to try next, work and money, the four arrows, your gates, the wounds and what heals them, the path through eleven planets, today, and you with another person. On the path, tap a circle or the name of a line to read about it. Under “Chart” is the picture made from the same birth data. The shapes are centers and the lines between them are channels; tap a center or a gate to read about it. Below it is your cross, the broad theme of your life. Beside the figure are the planets: Design on the left, Personality on the right. The stories are invented examples. The arrow in the bar above makes a PDF with the texts, or a picture, to share or save.</string>
     <string name="help_settings">Language, the house system used to divide the chart, which bodies count when aspects are calculated, a backup of all your charts and events in a file you keep, and importing charts you already have from astro.com.</string>
 
     <string name="aspect_graph_title">How strong it is, over time</string>
@@ -396,7 +402,7 @@
     <string name="synastry_score_detail">%1$d for %2$s · %3$d for %4$s</string>
     <string name="synastry_group_cusp">What you look for</string>
     <string name="synastry_group_point">What you already get</string>
-    <string name="help_synastry">This screen counts the things one of you needs and the other one supplies without trying, and turns the count into a score out of a hundred. It lists only what works — there is no list of what is missing, because that is not a useful thing to read about somebody you love. The score is worked out in both directions and the lower of the two is shown, since a relationship is only as easy as it is for the less-answered of the pair. A hundred is effectively unreachable; a low number means more has to be done on purpose rather than by itself.</string>
+    <string name="help_synastry">This screen counts the things one of you needs and the other one supplies without trying, and turns the count into a score out of a hundred. First comes what works, and after it, paler, what has to be done on purpose: that is what explains the number. The score is worked out in both directions and the lower of the two is shown, since a relationship is only as easy as it is for the less-answered of the pair. A hundred is effectively unreachable; a low number means more has to be done on purpose rather than by itself.</string>
     <string name="synastry_via_aspect">by aspect</string>
     <string name="synastry_via_sign">by sign</string>
     <string name="synastry_via_house">by house</string>
@@ -462,6 +468,7 @@
     <string name="export_save_image">Save the picture to a file</string>
     <string name="export_saved">Saved</string>
     <string name="export_failed">The file could not be made. Please try again.</string>
+    <string name="no_app_for_this">No app on this phone can open this.</string>
     <string name="export_not_ready">Still calculating. Try again in a moment.</string>
     <string name="export_reading">Chart reading</string>
     <string name="export_ranked">From the strongest to the weakest</string>
@@ -516,9 +523,29 @@
     <string name="hd_mars_design">Mars in the Design</string>
     <string name="hd_mars_personality">Mars in the Personality</string>
     <string name="hd_line_how">Line %1$d: %2$s</string>
-    <string name="hd_onward">On to the next stop</string>
-    <string name="hd_path_view">The path through eleven planets of your chart. Tap a stop to read about it.</string>
+    <string name="hd_path_view">The path through eleven planets of your chart. Tap a circle to read about it.</string>
     <string name="hd_gate_short">Gate</string>
     <string name="hd_code_note">P is the Personality, bronze in the chart: mind, then view. D is the Design, plum in the chart: body, then surroundings. L is an arrow to the left, R to the right.</string>
     <string name="hd_two_needs_another">Add a second person under Charts, and here you will see what happens between you.</string>
+    <string name="hd_tab_work">Work</string>
+    <string name="hd_cross_gates">The four gates (%1$s)</string>
+    <string name="hd_decide">How to decide, step by step</string>
+    <string name="hd_decide_before">Before you answer</string>
+    <string name="hd_decide_signal">How you recognise the answer</string>
+    <string name="hd_decide_trap">Where people go wrong</string>
+    <string name="hd_decide_practice">An exercise</string>
+    <string name="hd_wave_tribal">Your wave: it gathers and bursts</string>
+    <string name="hd_wave_individual">Your wave: sudden jumps</string>
+    <string name="hd_wave_collective">Your wave: hope and coming down</string>
+    <string name="hd_now_what">I know my type. Now what?</string>
+    <string name="hd_now_week">This week</string>
+    <string name="hd_now_months">The next months</string>
+    <string name="hd_now_years">With the years</string>
+    <string name="hd_work_how">How you work best</string>
+    <string name="hd_work_price">Your price and your promises</string>
+    <string name="hd_work_deadlines">Pressure and deadlines</string>
+    <string name="hd_work_channels">Money in your channels</string>
+    <string name="glossary">Words explained</string>
+    <string name="glossary_back">All words</string>
+    <string name="glossary_table">What the columns mean</string>
 </resources>

@@ -15,9 +15,14 @@ interface GeocodingApi {
         @Query("q") query: String,
         @Query("format") format: String = "json",
         @Query("limit") limit: Int = 10,
-        @Query("addressdetails") addressdetails: Int = 1
+        @Query("addressdetails") addressdetails: Int = 1,
+        @Query("accept-language") languages: String = placeLanguages(),
     ): List<NominatimResult>
 }
+
+/** The languages place names are wanted in: the reader's, then English rather than the local script. */
+internal fun placeLanguages(locale: Locale = Locale.getDefault()): String =
+    listOf(locale.toLanguageTag(), locale.language, "en").distinct().joinToString(",")
 
 /**
  * Search, then clean up what Nominatim returns: it lists the same place more than once (two OSM

@@ -5,11 +5,16 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
+import com.google.android.material.button.MaterialButton
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.AppLanguage
+import eu.kastroguru.astrodiary.data.AppText
+import eu.kastroguru.astrodiary.data.ChosenLanguage
 import eu.kastroguru.astrodiary.databinding.FragmentLanguagePickerBinding
 
 class LanguagePickerFragment : Fragment() {
@@ -29,11 +34,19 @@ class LanguagePickerFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.cardBg.setOnClickListener { pickLanguage("bg") }
-        binding.cardEn.setOnClickListener { pickLanguage("en") }
+        for (language in AppLanguage.inOrder(AppText.language)) {
+            val row = MaterialButton(requireContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            row.text = language.ownName
+            row.isAllCaps = false
+            row.textSize = 17f
+            row.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+            row.strokeColor = ContextCompat.getColorStateList(requireContext(), R.color.gold)
+            row.setOnClickListener { pickLanguage(language) }
+            binding.languageList.addView(row, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
     }
 
-    private fun pickLanguage(tag: String) {
+    private fun pickLanguage(language: AppLanguage) {
         requireContext()
             .getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit()
@@ -41,12 +54,12 @@ class LanguagePickerFragment : Fragment() {
             .apply()
 
         val currentTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-        if (currentTag.startsWith(tag)) {
+        if (currentTag.startsWith(language.tag)) {
             // Locale unchanged — no activity recreate will happen, navigate manually.
             findNavController().navigate(R.id.action_languagePickerFragment_to_readingModePickerFragment)
         } else {
             // Locale changed — activity recreates; MainActivity routes to the next screen.
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+            ChosenLanguage.choose(requireContext(), language)
         }
     }
 

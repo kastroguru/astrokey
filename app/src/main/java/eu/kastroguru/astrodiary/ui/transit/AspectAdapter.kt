@@ -10,6 +10,8 @@ import eu.kastroguru.astrodiary.R
 import eu.kastroguru.astrodiary.databinding.ItemAspectBinding
 import eu.kastroguru.astrodiary.domain.model.Planet
 
+private val ANGLES = mapOf("asc" to "Asc", "desc" to "Dsc", "mc" to "MC", "ic" to "IC")
+
 class AspectAdapter : ListAdapter<TransitAspect, AspectAdapter.VH>(DIFF) {
 
     var onItemClick: ((TransitAspect) -> Unit)? = null
@@ -33,10 +35,12 @@ class AspectAdapter : ListAdapter<TransitAspect, AspectAdapter.VH>(DIFF) {
         b.tvTransitPlanet.text = tPlanet?.glyph ?: aspect.transitPlanet
         b.tvAspectSymbol.text = aspectSymbol(aspect.exactDegree)
         b.tvAspectSymbol.setTextColor(aspectColor(aspect.exactDegree))
-        b.tvNatalPlanet.text = nPlanet?.glyph ?: aspect.natalPlanet
+        // An angle has letters for a glyph; the column is as wide as one glyph.
+        b.tvNatalPlanet.text = nPlanet?.glyph ?: ANGLES[aspect.natalPlanet] ?: aspect.natalPlanet
+        b.tvNatalPlanet.textSize = if (nPlanet != null) 22f else 14f
         b.tvAspectName.text = aspectNameLocalized(ctx, aspect.aspectName)
         // Primary directions show the perfection date; transits show the orb.
-        b.tvOrb.text = aspect.perfectionLabel ?: ctx.getString(R.string.orb_format, aspect.orb.toString())
+        b.tvOrb.text = aspect.perfectionLabel ?: ctx.getString(R.string.orb_format, "%.1f".format(aspect.orb))
         if (aspect.isApplying) {
             b.tvApplying.text = ctx.getString(R.string.applying)
             b.tvApplying.setTextColor(Color.parseColor("#5A9A6A"))

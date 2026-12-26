@@ -1,6 +1,7 @@
 package eu.kastroguru.astrodiary
 
 import eu.kastroguru.astrodiary.domain.calculator.Aspects
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import eu.kastroguru.astrodiary.domain.synastry.Resonance
 import eu.kastroguru.astrodiary.domain.synastry.SymbolicSignature
@@ -24,8 +25,10 @@ class SynastryResonanceTest {
     // ── Building charts by hand ───────────────────────────────────────────────
 
     /** Equal houses from a given ascendant, so a house number is predictable in a test. */
-    private fun cusps(ascendant: Double): List<Double> =
-        (0 until 12).map { (ascendant + it * 30.0) % 360.0 }
+    private fun houses(ascendant: Double): Houses {
+        val cusps = (0 until 12).map { (ascendant + it * 30.0) % 360.0 }
+        return Houses(cusps, ascendant = ascendant, midheaven = cusps[9])
+    }
 
     private fun degreesIn(sign: ZodiacSign, into: Double = 15.0) = (sign.id - 1) * 30.0 + into
 
@@ -40,7 +43,7 @@ class SynastryResonanceTest {
     private fun chart(
         ascendant: Double = degreesIn(ZodiacSign.ARIES, 0.0),
         vararg bodies: Pair<String, Double>,
-    ): Resonance.Chart = Resonance.Chart(bodies.toMap(), cusps(ascendant))
+    ): Resonance.Chart = Resonance.Chart(bodies.toMap(), houses(ascendant))
 
     /** The ascendant that drops [sign] into house [house], on equal houses. */
     private fun ascendantPutting(sign: ZodiacSign, into: Int): Double =

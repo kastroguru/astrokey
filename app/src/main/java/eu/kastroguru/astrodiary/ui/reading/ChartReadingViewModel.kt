@@ -8,13 +8,18 @@ import eu.kastroguru.astrodiary.data.db.entity.BirthDataEntity
 import eu.kastroguru.astrodiary.data.repository.BirthDataRepository
 import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.domain.RulershipChain
+import eu.kastroguru.astrodiary.data.AppText
 import eu.kastroguru.astrodiary.domain.interpretation.Bilingual
 import eu.kastroguru.astrodiary.domain.interpretation.NatalInterpretations
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -50,16 +55,21 @@ class ChartReadingViewModel @Inject constructor(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    private var loadJob: Job? = null
+
     fun load(id: Long) {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             val e = repository.getById(id) ?: return@launch
-            _state.value = State(entity = e, sections = build(e), isLoading = false)
+            // The texts too: the first reading opens some 5 MB of them.
+            val sections = withContext(Dispatchers.Default) { build(e, repository.housesOf(e)) }
+            _state.value = State(entity = e, sections = sections, isLoading = false)
         }
     }
 
-    private fun build(e: BirthDataEntity): List<Section> {
+    private fun build(e: BirthDataEntity, houses: Houses): List<Section> {
         val longitudes = longitudesOf(e)
-        val cusps = cuspsOf(e)
+        val cusps = houses.cusps
         val sections = mutableListOf<Section>()
 
         // Who you are: the three placements people recognise themselves in first.
@@ -69,7 +79,7 @@ class ChartReadingViewModel @Inject constructor(
                 sections += Section(key, sign, null, null, null, it, Section.Kind.WHO_YOU_ARE)
             }
         }
-        val ascSign = ZodiacSign.fromDegree(norm(e.cusp1))
+        val ascSign = ZodiacSign.fromDegree(norm(houses.ascendant))
         NatalInterpretations.angleInSign("asc", ascSign)?.let {
             sections += Section("asc", ascSign, null, null, null, it, Section.Kind.WHO_YOU_ARE)
         }
@@ -89,7 +99,7 @@ class ChartReadingViewModel @Inject constructor(
         // composed one is the stand-in until this body's combinations are all written.
         for (key in longitudes.keys) {
             val link = RulershipChain.linkFor(key, longitudes, cusps) ?: continue
-            val text = written.chain(key, link.houseOfPlanet, link.rulerKey, link.houseOfRuler)
+            val text = written.chain(key, link.houseOfPlanet, link.rulerKey, link.houseOfRuler)?.takeIf(AppText::has)
                 ?: NatalInterpretations.planetInHouseWithRuler(link)
             text?.let {
                 sections += Section(
@@ -116,11 +126,6 @@ class ChartReadingViewModel @Inject constructor(
         // permanent opposition into every chart.
         "ketu" to norm(e.rahuD + 180.0),
         "lilith" to e.lilithD,
-    )
-
-    private fun cuspsOf(e: BirthDataEntity): List<Double> = listOf(
-        e.cusp1, e.cusp2, e.cusp3, e.cusp4, e.cusp5, e.cusp6,
-        e.cusp7, e.cusp8, e.cusp9, e.cusp10, e.cusp11, e.cusp12,
     )
 
     private fun norm(d: Double) = ((d % 360.0) + 360.0) % 360.0

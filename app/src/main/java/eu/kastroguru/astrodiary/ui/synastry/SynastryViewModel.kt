@@ -12,6 +12,7 @@ import eu.kastroguru.astrodiary.domain.synastry.SynastryBands
 import eu.kastroguru.astrodiary.domain.interpretation.Bilingual
 import eu.kastroguru.astrodiary.domain.synastry.SynastryCard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -91,15 +92,18 @@ class SynastryViewModel @Inject constructor(
         }
     }
 
+    private var partnerJob: Job? = null
+
     fun selectPartner(partner: BirthDataEntity?) {
+        partnerJob?.cancel()
         val person = _state.value.person ?: return
         if (partner == null) {
             _state.value = _state.value.copy(partner = null, cards = emptyList())
             return
         }
-        viewModelScope.launch {
-            // Pure arithmetic over stored longitudes — no ephemeris call — but the card list is
-            // built off the main thread anyway, because it opens two JSON assets on first use.
+        partnerJob = viewModelScope.launch {
+            // Off the main thread: the houses are calculated and the card list opens two JSON assets
+            // on first use.
             val next = withContext(Dispatchers.Default) {
                 val a = chartOf(person)
                 val b = chartOf(partner)
@@ -184,19 +188,13 @@ class SynastryViewModel @Inject constructor(
 
     val intro: Bilingual? get() = written.band(SynastryBands.INTRO)
 
-    /**
-     * A stored chart, read straight off the row. The longitudes and the cusps were written when
-     * the person was saved, so nothing here needs Swiss Ephemeris.
-     */
+    /** Longitudes from the row; houses in the system chosen in Settings, as on every other screen. */
     private fun chartOf(e: BirthDataEntity): Resonance.Chart = Resonance.Chart(
         longitudes = mapOf(
             "sun" to e.sunD, "moon" to e.moonD, "mercury" to e.mercuryD, "venus" to e.venusD,
             "mars" to e.marsD, "jupiter" to e.jupiterD, "saturn" to e.saturnD,
             "uranus" to e.uranusD, "neptune" to e.neptuneD, "pluto" to e.plutoD,
         ),
-        cusps = listOf(
-            e.cusp1, e.cusp2, e.cusp3, e.cusp4, e.cusp5, e.cusp6,
-            e.cusp7, e.cusp8, e.cusp9, e.cusp10, e.cusp11, e.cusp12,
-        ),
+        houses = repository.housesOf(e),
     )
 }

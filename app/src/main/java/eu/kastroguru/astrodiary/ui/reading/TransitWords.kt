@@ -1,8 +1,8 @@
 package eu.kastroguru.astrodiary.ui.reading
 
 import android.content.Context
-import androidx.appcompat.app.AppCompatDelegate
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.loc
 import eu.kastroguru.astrodiary.domain.humandesign.TransitInterpretations
 import eu.kastroguru.astrodiary.domain.interpretation.PlanetGrammar
 import eu.kastroguru.astrodiary.domain.model.Planet
@@ -21,7 +21,7 @@ object TransitWords {
             else -> R.string.transit_reading_heading_m
         }
         return ctx.getString(format, name(ctx, aspect.transitPlanet),
-            EventAspectPhrase.aspectName(ctx, aspect.exactDegree).lowercase(), name(ctx, aspect.natalPlanet))
+            EventAspectPhrase.aspectInSentence(ctx, aspect.exactDegree), name(ctx, aspect.natalPlanet))
     }
 
     fun phase(ctx: Context, aspect: TransitAspect): String =
@@ -29,10 +29,9 @@ object TransitWords {
 
     /** What the two bring up together, then how the transiting one goes about it through this aspect. */
     fun body(transit: String, natal: String, aspectDeg: Int): String? {
-        val bulgarian = AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("bg")
         val general = TransitInterpretations.getGeneral(transit, natal) ?: return null
         return listOfNotNull(general, TransitInterpretations.getByAspect(transit, aspectDeg))
-            .joinToString("\n\n") { if (bulgarian) it.second else it.first }
+            .joinToString("\n\n") { it.loc() }
     }
 
     private fun name(ctx: Context, key: String) =

@@ -22,8 +22,8 @@ android {
         applicationId = "eu.kastroguru.astrokey"   // Google Play identity for "Astro Key"
         minSdk = 21
         targetSdk = 36   // Android 16 — Google Play target-API requirement (deadline 31.08.2026)
-        versionCode = 11
-        versionName = "1.8"
+        versionCode = 12
+        versionName = "1.9"
     }
 
     buildFeatures {
@@ -62,6 +62,12 @@ android {
             )
             signingConfig = signingConfigs.getByName("release")
         }
+    }
+
+    // The app has its own language choice. Split by language, Google Play sends a phone only the
+    // languages in its settings, and any other one chosen here has no interface texts.
+    bundle {
+        language { enableSplit = false }
     }
 }
 

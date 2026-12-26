@@ -23,7 +23,17 @@ object ChartFacts {
 
     fun cusps(ctx: Context, data: AstroData): ExportSection = ExportSection(
         ctx.getString(R.string.house_cusps), null,
-        listOf("" to data.cusps.take(12).mapIndexed { i, d -> ctx.getString(R.string.wheel_house, i + 1) + " — " + place(ctx, d) }.joinToString("\n")),
+        listOf("" to (
+            data.cusps.mapIndexed { i, d -> ctx.getString(R.string.wheel_house, i + 1) to d } +
+                // In Whole Sign and Equal the angles are no cusps, so the twelve lines do not name them
+                data.houses.lines.filter { !it.isCusp }.mapNotNull { line ->
+                    when (line.angle) {
+                        "asc" -> ctx.getString(R.string.point_asc) to line.longitude
+                        "mc" -> ctx.getString(R.string.point_mc) to line.longitude
+                        else -> null
+                    }
+                }
+            ).joinToString("\n") { (name, longitude) -> name + " — " + place(ctx, longitude) }),
     )
 
     fun place(ctx: Context, absolute: Double): String {

@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
@@ -23,6 +22,7 @@ import eu.kastroguru.astrodiary.ui.export.ExportSection
 import eu.kastroguru.astrodiary.ui.export.ExportDoc
 import eu.kastroguru.astrodiary.ui.export.ChartFacts
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.AppText
 import eu.kastroguru.astrodiary.ui.common.richText
 import eu.kastroguru.astrodiary.databinding.FragmentChartReadingBinding
 import eu.kastroguru.astrodiary.domain.model.Planet
@@ -89,7 +89,6 @@ class ChartReadingFragment : Fragment(), Exportable {
         box.removeAllViews()
         openBody = null
         openArrow = null
-        val bulgarian = AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("bg")
 
         var lastKind: ChartReadingViewModel.Section.Kind? = null
         for (section in sections) {
@@ -97,7 +96,7 @@ class ChartReadingFragment : Fragment(), Exportable {
                 box.addView(groupHeading(groupName(section.kind)))
                 lastKind = section.kind
             }
-            box.addView(collapsible(headingFor(section), if (bulgarian) section.text.bg else section.text.en))
+            box.addView(collapsible(headingFor(section), AppText.of(section.text)))
         }
     }
 
@@ -111,7 +110,6 @@ class ChartReadingFragment : Fragment(), Exportable {
         val state = viewModel.state.value
         val person = state.entity ?: return null
         val data = chart.astroData.value ?: return null
-        val bulgarian = AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("bg")
         val title = getString(R.string.export_reading)
         return ExportDoc(
             title = person.name,
@@ -120,7 +118,7 @@ class ChartReadingFragment : Fragment(), Exportable {
             picture = ChartFacts.wheel(requireContext(), data),
             facts = ChartFacts.positions(requireContext(), data),
             sections = state.sections.groupBy { it.kind }.map { (kind, sections) ->
-                ExportSection(groupName(kind), null, sections.map { headingFor(it) to if (bulgarian) it.text.bg else it.text.en })
+                ExportSection(groupName(kind), null, sections.map { headingFor(it) to AppText.of(it.text) })
             },
         )
     }

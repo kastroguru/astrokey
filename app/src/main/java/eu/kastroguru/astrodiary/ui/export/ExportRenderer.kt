@@ -100,9 +100,15 @@ class ExportRenderer(private val context: Context) {
         }
 
         fun section(s: ExportSection) {
-            if (room() < 90f) next() else y += 8f
+            val pictureH = s.picture?.let { min(inner * it.height / it.width, SECTION_PICTURE) } ?: 0f
+            if (room() < 90f + pictureH) next() else y += 8f
             paragraph(s.title.uppercase(), paint(9f, GOLD, MEDIUM).apply { letterSpacing = 0.1f }, 3f)
             s.heading?.let { paragraph(it, paint(14f, INK, MEDIUM), 5f) }
+            s.picture?.let {
+                val half = pictureH * it.width / it.height / 2f
+                canvas.drawPicture(it, RectF(PAGE_W / 2f - half, y, PAGE_W / 2f + half, y + pictureH))
+                y += pictureH + 12f
+            }
             for ((label, text) in s.items) {
                 if (label.isNotEmpty()) {
                     if (room() < 46f) next()              // never a label alone at the foot of a page
@@ -140,7 +146,7 @@ class ExportRenderer(private val context: Context) {
         val w = IMAGE_W
         val k = w / PAGE_W * 1.35f                         // a phone is read closer than a page
         val measured = header(Canvas(), w, k, doc)
-        val pictureH = doc.picture?.let { (w - 2 * GAP) * it.height / it.width } ?: 0f
+        val pictureH = doc.imagePicture?.let { (w - 2 * GAP) * it.height / it.width } ?: 0f
         val value = paint(11f * k, INK)
         val label = paint(9.5f * k, GOLD, MEDIUM)
         val half = (w - 3 * GAP) / 2f
@@ -155,7 +161,7 @@ class ExportRenderer(private val context: Context) {
         canvas.drawColor(Color.WHITE)
         header(canvas, w, k, doc)
         var y = measured + GAP
-        doc.picture?.let {
+        doc.imagePicture?.let {
             canvas.drawPicture(it, RectF(GAP, y, w - GAP, y + pictureH))
             y += pictureH + GAP * 0.6f
         }
@@ -217,6 +223,7 @@ class ExportRenderer(private val context: Context) {
         const val PAGE_H = 842f
         const val MARGIN = 44f
         const val BOTTOM = 44f
+        const val SECTION_PICTURE = 600f
         const val IMAGE_W = 1240f
         const val GAP = 48f
         val INK = Color.parseColor("#2F2A45")

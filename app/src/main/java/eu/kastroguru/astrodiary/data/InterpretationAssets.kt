@@ -27,6 +27,8 @@ class InterpretationAssets @Inject constructor(@ApplicationContext private val c
 
     private val loaded = HashMap<String, JSONObject?>()
 
+    /** Readings are put together off the main thread, several screens at a time. */
+    @Synchronized
     private fun file(name: String): JSONObject? = loaded.getOrPut(name) {
         try {
             context.assets.open("interpretations/$name.json").use { input ->

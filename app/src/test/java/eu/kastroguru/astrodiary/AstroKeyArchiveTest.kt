@@ -19,26 +19,26 @@ import java.util.zip.ZipOutputStream
 import kotlin.reflect.KClass
 import kotlin.reflect.full.primaryConstructor
 
+/** A row with every required column filled; the computed columns get distinct, checkable values. */
+internal fun <T : Any> row(type: KClass<T>, vararg fields: Pair<String, Any?>): T {
+    val given = fields.toMap()
+    val ctor = type.primaryConstructor!!
+    var n = 0
+    val args = ctor.parameters.mapNotNull { p ->
+        when {
+            p.name in given -> p to given[p.name]
+            p.isOptional -> null
+            p.type.classifier == Int::class -> p to (++n % 12) + 1
+            p.type.classifier == Double::class -> p to (++n) * 1.25
+            p.type.classifier == String::class -> p to "Sofia"
+            else -> error("unhandled column ${p.name}")
+        }
+    }.toMap()
+    return ctor.callBy(args)
+}
+
 /** The .astrokey export file: what goes in comes back, foreign files are refused, imports only add. */
 class AstroKeyArchiveTest {
-
-    /** A row with every required column filled; the computed columns get distinct, checkable values. */
-    private fun <T : Any> row(type: KClass<T>, vararg fields: Pair<String, Any?>): T {
-        val given = fields.toMap()
-        val ctor = type.primaryConstructor!!
-        var n = 0
-        val args = ctor.parameters.mapNotNull { p ->
-            when {
-                p.name in given -> p to given[p.name]
-                p.isOptional -> null
-                p.type.classifier == Int::class -> p to (++n % 12) + 1
-                p.type.classifier == Double::class -> p to (++n) * 1.25
-                p.type.classifier == String::class -> p to "Sofia"
-                else -> error("unhandled column ${p.name}")
-            }
-        }.toMap()
-        return ctor.callBy(args)
-    }
 
     private fun chart(id: Long, name: String, hour: Int = 12) =
         row(BirthDataEntity::class, "id" to id, "name" to name, "hour" to hour,

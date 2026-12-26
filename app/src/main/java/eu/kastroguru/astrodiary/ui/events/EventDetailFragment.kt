@@ -11,6 +11,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.core.view.isVisible
 import dagger.hilt.android.AndroidEntryPoint
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.network.placeName
 import eu.kastroguru.astrodiary.domain.EventAspects
 import eu.kastroguru.astrodiary.databinding.FragmentEventDetailBinding
 import kotlinx.coroutines.flow.combine
@@ -48,8 +49,7 @@ class EventDetailFragment : Fragment() {
                 binding.textDateTime.text = "%04d-%02d-%02d %02d:%02d".format(
                     entity.year, entity.month, entity.day, entity.hour, entity.minutes
                 )
-                binding.textLocation.text =
-                    listOf(entity.city, entity.country).filter { it.isNotBlank() }.joinToString(", ")
+                binding.textLocation.text = placeName(entity.city, entity.country)
                 binding.textTimezone.text = entity.timezone
                 binding.textDescription.text = entity.description.ifBlank { getString(R.string.no_description) }
                 binding.textTags.text = entity.tags.ifBlank { getString(R.string.no_tags) }

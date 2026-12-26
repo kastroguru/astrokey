@@ -10,7 +10,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import dagger.hilt.android.AndroidEntryPoint
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.network.placeName
 import eu.kastroguru.astrodiary.databinding.FragmentBirthDataDetailBinding
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import eu.kastroguru.astrodiary.ui.chart.ChartViewModel
 import kotlinx.coroutines.launch
@@ -45,6 +47,7 @@ class BirthDataDetailFragment : Fragment() {
             chartViewModel.astroData.collect { data ->
                 data ?: return@collect
                 binding.chartPreview.astroData = data
+                binding.textCusps.text = withSignBadges(cuspList(data.houses))
             }
         }
 
@@ -55,26 +58,9 @@ class BirthDataDetailFragment : Fragment() {
                 binding.textDateTime.text = "%04d-%02d-%02d %02d:%02d".format(
                     entity.year, entity.month, entity.day, entity.hour, entity.minutes
                 )
-                binding.textLocation.text =
-                    listOf(entity.city, entity.country).filter { it.isNotBlank() }.joinToString(", ")
+                binding.textLocation.text = placeName(entity.city, entity.country)
                 binding.textTimezone.text = entity.timezone
                 binding.textLatLon.text = "%.4f, %.4f".format(entity.latitude, entity.longitude)
-
-                // House cusps
-                val cusps = listOf(
-                    entity.cusp1, entity.cusp2, entity.cusp3, entity.cusp4,
-                    entity.cusp5, entity.cusp6, entity.cusp7, entity.cusp8,
-                    entity.cusp9, entity.cusp10, entity.cusp11, entity.cusp12
-                )
-                val cuspText = cusps.mapIndexed { i, d ->
-                    val norm = ((d % 360) + 360) % 360
-                    val sign = ZodiacSign.fromDegree(norm)
-                    val inSign = norm - (sign.id - 1) * 30
-                    val deg = inSign.toInt()
-                    val min = ((inSign - deg) * 60).toInt()
-                    "H%-2d %s %2d°%02d'".format(i + 1, sign.symbol, deg, min)
-                }.joinToString("\n")
-                binding.textCusps.text = withSignBadges(cuspText)
             }
         }
 
@@ -115,6 +101,19 @@ class BirthDataDetailFragment : Fragment() {
                 Bundle().apply { putLong("birthDataId", id) }
             )
         }
+    }
+
+    /** The twelve cusps in the current house system, then the Ascendant and the Midheaven if they are none of them. */
+    private fun cuspList(houses: Houses): String {
+        fun line(name: String, longitude: Double): String {
+            val sign = ZodiacSign.fromDegree(longitude)
+            val inSign = longitude - (sign.id - 1) * 30
+            val degree = inSign.toInt()
+            return "%-3s %s %2d°%02d'".format(name, sign.symbol, degree, ((inSign - degree) * 60).toInt())
+        }
+        val angles = houses.lines.filter { !it.isCusp }.associate { it.angle to it.longitude }
+        return (houses.cusps.mapIndexed { i, cusp -> line("H${i + 1}", cusp) } +
+            listOfNotNull(angles["asc"]?.let { line("Asc", it) }, angles["mc"]?.let { line("MC", it) })).joinToString("\n")
     }
 
     override fun onDestroyView() {

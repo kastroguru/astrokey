@@ -1,6 +1,5 @@
 package eu.kastroguru.astrodiary.data.repository
 
-import eu.kastroguru.astrodiary.data.ChartDisplayPrefs
 import eu.kastroguru.astrodiary.data.EventImageStore
 import eu.kastroguru.astrodiary.data.db.dao.HistoryEventDao
 import eu.kastroguru.astrodiary.data.db.entity.HistoryEventEntity
@@ -20,7 +19,6 @@ import javax.inject.Singleton
 class HistoryEventRepository @Inject constructor(
     private val dao: HistoryEventDao,
     private val astroCalculator: AstroCalculator,
-    private val chartDisplayPrefs: ChartDisplayPrefs,
     private val imageStore: EventImageStore
 ) {
 
@@ -36,7 +34,7 @@ class HistoryEventRepository @Inject constructor(
     suspend fun getById(id: Long): HistoryEventEntity? = dao.getById(id)
     suspend fun insert(entity: HistoryEventEntity) = dao.insert(entity)
     // delete() keeps the image file so an undo can restore it; call deleteImageFile() once the
-    // delete is permanent (undo window closed). Replacing an image in the form also calls it.
+    // delete is permanent (undo window closed). calculateAndSave() removes a replaced photo itself.
     suspend fun delete(entity: HistoryEventEntity) = dao.delete(entity)
     suspend fun deleteById(id: Long) = dao.deleteById(id)
     fun deleteImageFile(path: String?) = imageStore.delete(path)
@@ -103,8 +101,7 @@ class HistoryEventRepository @Inject constructor(
             val hourDecimalUtc = hourUtc + minutesUtc / 60.0
 
             val astroData = withContext(Dispatchers.Default) {
-                astroCalculator.calculate(yearUtc, monthUtc, dayUtc, hourDecimalUtc, latitude, longitude,
-                    chartDisplayPrefs.houseSystemChar)
+                astroCalculator.calculate(yearUtc, monthUtc, dayUtc, hourDecimalUtc, latitude, longitude)
             }
 
             val entity = buildEntity(
@@ -125,7 +122,10 @@ class HistoryEventRepository @Inject constructor(
             )
 
             val id = if (editId > 0L) {
-                dao.update(entity.copy(id = editId))
+                val before = dao.getById(editId)
+                val photoBefore = before?.imagePath
+                dao.update(entity.copy(id = editId, createdAt = before?.createdAt ?: entity.createdAt))
+                if (photoBefore != imagePath) imageStore.delete(photoBefore)
                 editId
             } else {
                 dao.insert(entity)

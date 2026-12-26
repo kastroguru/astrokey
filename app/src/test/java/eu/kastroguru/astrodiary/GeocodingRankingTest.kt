@@ -4,6 +4,7 @@ import eu.kastroguru.astrodiary.data.network.NominatimAddress
 import eu.kastroguru.astrodiary.data.network.NominatimResult
 import eu.kastroguru.astrodiary.data.network.countryFirst
 import eu.kastroguru.astrodiary.data.network.dedupePlaces
+import eu.kastroguru.astrodiary.data.network.placeLanguages
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -60,5 +61,11 @@ class GeocodingRankingTest {
         )
         assertEquals(raw.map { it.displayName }, raw.countryFirst(null).map { it.displayName })
         assertEquals(raw.map { it.displayName }, raw.countryFirst("").map { it.displayName })
+    }
+
+    @Test fun placeNamesAreAskedForInTheReadersLanguage() {
+        assertEquals("de,en", placeLanguages(java.util.Locale.forLanguageTag("de")))
+        assertEquals("bg-BG,bg,en", placeLanguages(java.util.Locale.forLanguageTag("bg-BG")))
+        assertEquals("en", placeLanguages(java.util.Locale.ENGLISH))
     }
 }

@@ -2,6 +2,7 @@ package eu.kastroguru.astrodiary.domain.synastry
 
 import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.domain.calculator.Aspects
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import kotlin.math.min
 
@@ -88,21 +89,19 @@ object Resonance {
     // ── Inputs ────────────────────────────────────────────────────────────────
 
     /**
-     * One chart, reduced to what the model reads. Longitudes are keyed as everywhere else in the
-     * app; [cusps] is the usual twelve, index 0 the ascendant and index 9 the midheaven.
+     * One chart, reduced to what the model reads. Longitudes are keyed as everywhere else in the app.
      */
-    class Chart(val longitudes: Map<String, Double>, val cusps: List<Double>) {
+    class Chart(val longitudes: Map<String, Double>, val houses: Houses) {
 
-        val ascendant: Double get() = cusps[0]
-        val ascendantSign: ZodiacSign get() = ZodiacSign.fromDegree(norm(cusps[0]))
-        val descendantSign: ZodiacSign get() = ZodiacSign.fromDegree(norm(cusps[6]))
-        val imumCoeliSign: ZodiacSign get() = ZodiacSign.fromDegree(norm(cusps[3]))
+        val ascendantSign: ZodiacSign get() = ZodiacSign.fromDegree(norm(houses.ascendant))
+        val descendantSign: ZodiacSign get() = ZodiacSign.fromDegree(norm(houses.descendant))
+        val imumCoeliSign: ZodiacSign get() = ZodiacSign.fromDegree(norm(houses.imumCoeli))
 
         fun signOf(body: String): ZodiacSign? =
             longitudes[body]?.let { ZodiacSign.fromDegree(norm(it)) }
 
         fun houseOf(body: String): Int? =
-            longitudes[body]?.let { AstroCalculator.planetHouse(norm(it), cusps) }
+            longitudes[body]?.let { AstroCalculator.planetHouse(norm(it), houses.cusps) }
 
         fun bodiesInHouse(house: Int): Int =
             STELLIUM_BODIES.count { houseOf(it) == house }

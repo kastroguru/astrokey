@@ -1,6 +1,5 @@
 package eu.kastroguru.astrodiary.ui.events
 
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -13,13 +12,16 @@ import eu.kastroguru.astrodiary.domain.EventAspects
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import eu.kastroguru.astrodiary.ui.chart.PlanetColors
-import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Instagram-style gallery of events: a portrait thumbnail per event. If the event has an uploaded
  * image we show it; otherwise we draw the generated thumbnail of its most-exact aspect.
  */
 class EventAdapter(
+    private val scope: CoroutineScope,
     private val onClick: (HistoryEventEntity) -> Unit,
     private val onLongClick: (HistoryEventEntity) -> Unit
 ) : ListAdapter<HistoryEventEntity, EventAdapter.ViewHolder>(DIFF_CALLBACK) {
@@ -32,16 +34,29 @@ class EventAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
 
     inner class ViewHolder(private val b: ItemEventThumbnailBinding) : RecyclerView.ViewHolder(b.root) {
+        private var loading: Job? = null
+
+        /** Lets go of the photo while the gallery is not on screen; binding again brings it back. */
+        fun release() {
+            loading?.cancel()
+            b.thumbView.bitmap = null
+        }
+
         fun bind(entity: HistoryEventEntity) {
             // The custom view draws the photo (if any) as its base and overlays the info band; when
             // there's no photo it draws the most-exact-aspect art instead.
-            val file = entity.imagePath?.let { File(it) }
-            b.thumbView.bitmap = if (file != null && file.exists()) decodeScaled(file, TARGET_PX) else null
+            loading?.cancel()
+            val path = entity.imagePath
+            b.thumbView.bitmap = path?.let { EventPhotos.cached(it, EventPhotos.THUMB_PX) }
+            if (path != null && b.thumbView.bitmap == null)
+                loading = scope.launch { b.thumbView.bitmap = EventPhotos.load(path, EventPhotos.THUMB_PX) }
             b.thumbView.data = buildThumbData(entity, b.root.context)
             b.root.setOnClickListener { onClick(entity) }
             b.root.setOnLongClickListener { onLongClick(entity); true }
         }
     }
+
+    override fun onViewRecycled(holder: ViewHolder) = holder.release()
 
     private fun buildThumbData(entity: HistoryEventEntity, context: android.content.Context): EventThumbnailView.Data {
         val asp = EventAspects.mostExact(entity)
@@ -77,21 +92,7 @@ class EventAdapter(
         else -> Color.parseColor("#6D7691")
     }
 
-    /** Decodes a downsampled bitmap (~[reqPx] on the long edge) so the grid never loads full photos. */
-    private fun decodeScaled(file: File, reqPx: Int) = try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        var sample = 1
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        while (longest / sample > reqPx * 2) sample *= 2
-        BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
-    } catch (e: Exception) {
-        null
-    }
-
     companion object {
-        private const val TARGET_PX = 400
-
         val DIFF_CALLBACK = object : DiffUtil.ItemCallback<HistoryEventEntity>() {
             override fun areItemsTheSame(a: HistoryEventEntity, b: HistoryEventEntity) = a.id == b.id
             override fun areContentsTheSame(a: HistoryEventEntity, b: HistoryEventEntity) = a == b

@@ -1,10 +1,12 @@
 package eu.kastroguru.astrodiary
 
 import eu.kastroguru.astrodiary.domain.humandesign.*
+import eu.kastroguru.astrodiary.ui.humandesign.HdPathView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.hypot
 
 /**
  * Guards for the Human Design layers added on top of the bodygraph: the four arrows, hanging
@@ -109,9 +111,70 @@ class HumanDesignContentTest {
         HdArrowTexts.arrow.forEach { (k, v) -> add("arrow $k" to v.text) }
         HdArrowTexts.portrait.forEach { (k, v) -> add("portrait $k" to v) }
         add("path intro" to HdPathTexts.intro)
+        for ((side, m) in crosses) m.forEach { (k, v) -> add("cross $side $k" to v.text) }
+        HdPracticeTexts.decision.forEach { (k, v) ->
+            add("before $k" to v.before); add("signal $k" to v.signal); add("trap $k" to v.trap); add("practice $k" to v.practice)
+        }
+        HdPracticeTexts.wave.forEach { (k, v) -> add("wave $k" to v) }
+        HdPracticeTexts.experiment.forEach { (k, v) ->
+            add("week $k" to v.week); add("months $k" to v.months); add("years $k" to v.years)
+        }
+        HdWorkTexts.type.forEach { (k, v) -> add("work $k" to v) }
+        HdWorkTexts.heart.forEach { (k, v) -> add("price $k" to v) }
+        HdWorkTexts.root.forEach { (k, v) -> add("deadline $k" to v) }
+        HdWorkTexts.channel.forEach { (k, v) -> add("money $k" to v) }
         HdPathTexts.step.forEach { (k, v) -> add("step $k" to v.question) }
-        HdPathTexts.onward.forEach { (k, v) -> add("onward $k" to v) }
+        HdPathTexts.way.forEach { (k, v) -> add("way $k" to v.question) }
+        add("leap" to HdPathTexts.leap.question)
         HdPathTexts.line.forEach { (k, v) -> add("line $k" to v.question) }
+    }
+
+    private val crosses = mapOf("right" to HdCrossRightTexts.cross, "fixed" to HdCrossFixedTexts.cross, "left" to HdCrossLeftTexts.cross)
+
+    @Test fun everyCrossHasItsOwnNameAndText() {
+        for ((side, m) in crosses) assertEquals(side, (1..64).toSet(), m.keys)
+        val names = crosses.values.flatMap { it.values }.map { it.name }
+        fun twice(all: List<String>) = all.groupingBy { it }.eachCount().filter { it.value > 1 }.keys
+        assertTrue("English names used twice: ${twice(names.map { it.first })}", twice(names.map { it.first }).isEmpty())
+        assertTrue("Bulgarian names used twice: ${twice(names.map { it.second })}", twice(names.map { it.second }).isEmpty())
+    }
+
+    /** The texts were written from the four gates, so the four gates must follow from Sun gate and angle alone. */
+    @Test fun theSunGateAndTheAngleFixTheOtherThreeGates() {
+        val seen = mutableMapOf<Pair<Int, HdCrossAngle>, MutableSet<List<Int>>>()
+        var lon = 0.013
+        while (lon < 360.0) {
+            val (sun, line) = gateLineFor(lon)
+            val (design, designLine) = gateLineFor((lon - 88.0 + 360.0) % 360.0)
+            seen.getOrPut(sun to crossAngle(line, designLine)) { mutableSetOf() } +=
+                listOf(gateLineFor((lon + 180) % 360).first, design, gateLineFor((lon + 92) % 360).first)
+            lon += 0.05
+        }
+        assertEquals(192, seen.size)
+        assertTrue("${seen.filter { it.value.size > 1 }}", seen.values.all { it.size == 1 })
+        assertEquals(setOf(listOf(2, 7, 13)), seen[1 to HdCrossAngle.RIGHT]!!.toSet())
+        assertEquals(setOf(listOf(2, 4, 49)), seen[1 to HdCrossAngle.LEFT]!!.toSet())
+    }
+
+    @Test fun decisionsWavesAndWorkAreComplete() {
+        assertEquals(HdAuthority.values().toSet(), HdPracticeTexts.decision.keys)
+        assertEquals(HdWave.values().toSet(), HdPracticeTexts.wave.keys)
+        assertEquals(HdType.values().toSet(), HdPracticeTexts.experiment.keys)
+        assertEquals(HdType.values().toSet(), HdWorkTexts.type.keys)
+        assertEquals(setOf(true, false), HdWorkTexts.heart.keys)
+        assertEquals(setOf(true, false), HdWorkTexts.root.keys)
+        val all = CHANNELS.map { HdDescriptions.channelKey(it) }
+        assertTrue(HdWorkTexts.channel.keys.all { it in all })
+    }
+
+    /** Every channel of the Solar Plexus gives exactly one kind of wave, and no other channel gives any. */
+    @Test fun theWaveFollowsFromTheSolarPlexusChannel() {
+        for (ch in CHANNELS) {
+            val touches = centerOfGate(ch.a) == HdCenter.SOLAR_PLEXUS || centerOfGate(ch.b) == HdCenter.SOLAR_PLEXUS
+            assertEquals(ch.name, if (touches) 1 else 0, chartWith(setOf(ch.a, ch.b)).copy(definedChannels = listOf(ch)).waves().size)
+        }
+        assertEquals(listOf(HdWave.COLLECTIVE), chartWith(setOf(35, 36)).waves())
+        assertEquals(listOf(HdWave.TRIBAL, HdWave.INDIVIDUAL), chartWith(setOf(6, 59, 12, 22)).waves())
     }
 
     // ── The sliding menu: type answers, arrows, wounds, path ──────────────────
@@ -124,7 +187,7 @@ class HumanDesignContentTest {
         for (m in listOf(HdWoundTexts.wound.keys, HdWoundTexts.reaction.keys, HdStories.wound.keys, HdPathTexts.line.keys))
             assertEquals((1..6).toSet(), m)
         assertEquals(HdStep.values().toSet(), HdPathTexts.step.keys)
-        assertEquals(HdStep.values().toSet() - HdStep.PLENTY, HdPathTexts.onward.keys)
+        assertEquals(HdWay.values().filter { !it.isLeap }.toSet(), HdPathTexts.way.keys)
         assertEquals(HdPathPart.values().toSet(), HdPathTexts.part.keys)
         assertEquals(8, HdArrowTexts.arrow.size)
         val codes = listOf("L", "R").flatMap { a -> listOf("L", "R").flatMap { b -> listOf("L", "R").flatMap { c ->
@@ -173,6 +236,34 @@ class HumanDesignContentTest {
         assertEquals(gate(HdBody.JUPITER, false), path.last().gate)
         assertEquals(11, path.map { it.step.body to it.step.isDesign }.toSet().size)
         assertTrue(chartWith(emptySet()).path().isEmpty())
+    }
+
+    /** The picture is only a path if every stop leads on and every stop but the first is led to. */
+    @Test fun theWaysOfThePathJoinEveryStop() {
+        val order = HdStep.values()
+        for (i in 0 until 9) assertTrue("${order[i]}", HdWay.values().any { it.from == order[i] && it.to == order[i + 1] })
+        assertEquals(setOf(HdStep.WORK, HdStep.HURT, HdStep.PEOPLE), HdWay.values().filter { it.isLeap }.map { it.to }.toSet())
+        assertTrue(HdWay.values().filter { it.isLeap }.all { it.from == HdStep.PLENTY })
+        assertEquals(order.toSet(), HdWay.values().map { it.from }.toSet())
+        assertEquals("two ways join the same stops", HdWay.values().size, HdWay.values().map { setOf(it.from, it.to) }.toSet().size)
+    }
+
+    /** The places were found by a search; moving one circle a little can push a way through another. */
+    @Test fun theMapOfThePathKeepsCirclesAndWaysApart() {
+        val steps = HdStep.values(); val r = HdPathView.RADIUS
+        fun gap(x: Float, y: Float, s: HdStep) = HdPathView.PLACE.getValue(s).let { (sx, sy) -> hypot(x - sx, y - sy) } - r
+        assertEquals(steps.toSet(), HdPathView.PLACE.keys)
+        for (a in steps) for (b in steps) if (a < b)
+            assertTrue("$a and $b are too close", HdPathView.PLACE.getValue(a).let { (x, y) -> gap(x, y, b) } - r > 0.06f)
+        for (w in HdWay.values()) {
+            val (ax, ay) = HdPathView.PLACE.getValue(w.from); val (bx, by) = HdPathView.PLACE.getValue(w.to)
+            val (cx, cy) = HdPathView.BOW[w] ?: ((ax + bx) / 2 to (ay + by) / 2)
+            // The way through the middle passes behind SQ on purpose
+            for (s in steps) if (s != w.from && s != w.to && !(w == HdWay.BREAKTHROUGH && s == HdStep.HEART)) for (i in 0..100) {
+                val t = i / 100f; val u = 1 - t
+                assertTrue("$w runs into $s", gap(u * u * ax + 2 * u * t * cx + t * t * bx, u * u * ay + 2 * u * t * cy + t * t * by, s) > 0.012f)
+            }
+        }
     }
 
     /** A Latin letter inside a Cyrillic word is a keyboard slip, and it shipped once already. */

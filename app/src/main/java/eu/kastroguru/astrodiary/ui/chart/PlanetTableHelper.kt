@@ -11,6 +11,7 @@ import eu.kastroguru.astrodiary.domain.model.AstroData
 import eu.kastroguru.astrodiary.domain.model.ChartUtil
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
+import eu.kastroguru.astrodiary.ui.help.Glossary
 
 fun setupPlanetTable(
     recyclerView: RecyclerView,
@@ -21,6 +22,11 @@ fun setupPlanetTable(
     recyclerView.layoutManager = LinearLayoutManager(recyclerView.context)
     recyclerView.adapter = adapter
     recyclerView.isNestedScrollingEnabled = false
+    // The header is where the abbreviations are, so it explains itself.
+    (headerDignity.parent as? View)?.apply {
+        contentDescription = context.getString(R.string.glossary_table)
+        setOnClickListener { Glossary.show(it.context, Glossary.table) }
+    }
     headerDignity.visibility = if (prefs.showDignities) View.VISIBLE else View.GONE
     return adapter
 }
@@ -53,8 +59,8 @@ fun populatePlanetTable(
     if (prefs.showPartOfFortune) {
         val sun  = data.planets["sun"]
         val moon = data.planets["moon"]
-        if (sun != null && moon != null && data.cusps.isNotEmpty()) {
-            val pof  = ChartUtil.partOfFortune(data.cusps[0], sun.absoluteDegree, moon.absoluteDegree, sun.house, data.cusps)
+        if (sun != null && moon != null) {
+            val pof  = ChartUtil.partOfFortune(data.houses, sun.absoluteDegree, moon.absoluteDegree)
             val sign = try { ZodiacSign.fromId(pof.sign) } catch (_: Exception) { null }
             rows += PlanetRow(
                 ctx.getString(R.string.part_of_fortune), "⊕",

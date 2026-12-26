@@ -17,10 +17,12 @@ class ExportDoc(
     val facts: List<Pair<String, String>> = emptyList(),
     /** The texts; only in the PDF, an image could not carry them. */
     val sections: List<ExportSection> = emptyList(),
+    /** What the image shows when the open page has a picture of its own; the PDF puts that one in its section. */
+    val imagePicture: Picture? = picture,
 )
 
-/** [items] pair a small label with its text; an empty label continues the paragraph above. */
-class ExportSection(val title: String, val heading: String?, val items: List<Pair<String, String>>)
+/** [items] pair a small label with its text; an empty label continues the paragraph above. [picture] stands before them. */
+class ExportSection(val title: String, val heading: String?, val items: List<Pair<String, String>>, val picture: Picture? = null)
 
 /** A screen with something worth sharing. Null while it is still loading. */
 interface Exportable {

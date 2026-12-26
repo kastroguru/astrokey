@@ -4,8 +4,10 @@ data class AstroData(
     val julianDay: Double,
     val obliquity: Double,
     val planets: Map<String, PlanetPosition>,
-    val cusps: List<Double>
-)
+    val houses: Houses,
+) {
+    val cusps: List<Double> get() = houses.cusps
+}
 
 data class PlanetPosition(
     val absoluteDegree: Double,

@@ -1,5 +1,6 @@
 package eu.kastroguru.astrodiary.ui.reading
 
+import eu.kastroguru.astrodiary.data.longDatePattern
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.transition.AutoTransition
@@ -80,7 +81,7 @@ class TransitReadingFragment : Fragment(), Exportable {
         bindPersonSpinner(state)
         binding.tvToday.text = getString(
             R.string.transit_reading_today,
-            SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(Date())
+            SimpleDateFormat(longDatePattern(), Locale.getDefault()).format(Date())
         )
 
         // Primary directions are an astrologer's technique; this screen stays on transits only.

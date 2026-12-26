@@ -1,5 +1,13 @@
 package eu.kastroguru.astrodiary.data.aaf
 
+import eu.kastroguru.astrodiary.data.backup.AstroKeyImport
+import eu.kastroguru.astrodiary.data.db.entity.BirthDataEntity
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
 data class AafEntry(
     val name: String,
     val day: Int,
@@ -14,107 +22,105 @@ data class AafEntry(
     val country: String
 )
 
+/** [refused] names the people whose date, time or place could not be read: saved, they would be a wrong chart. */
+data class AafText(val entries: List<AafEntry>, val refused: List<String>)
+
 /**
- * Parses Astrodienst AAF export format.
+ * Reads the AAF export of Astro.com, pasted as text. A record is two lines:
  *
- * Uses regex on the raw text instead of line-by-line splitting, so it works
- * regardless of newline encoding (\n, \r\n, \r) or clipboard stripping.
+ *     #A93:Louie,Kate,f,6.1.1994,11:47,Mountain View (Santa Clara County),CA (US)
+ *     #B93:2449359.32431,37n23,122w05,8hw00,0
  *
- * #A93: LastName,FirstName,gender,DD.MM.YYYY,HH:MM,City,Country
- * #B93: JulianDay,LatSpec,LonSpec,TZheSpec,DST
- *
- * Lat/lon: 43n07 = 43°7'N, 0w10 = 0°10'W, 27s28 = 27°28'S
- * Timezone: 2he00 = UTC+2  (DST flag adds +1h on top)
+ * The second one holds the Julian day of the moment in UT, latitude, longitude, zone and hours of
+ * summer time. Line breaks are not relied on: some clipboards lose them, and a copied page has text of
+ * its own after the last record.
  */
 object AafParser {
 
-    // Grab everything after #A93: / #B93: up to the next # (or end of string)
-    private val A93_RE = Regex("""#A93:([^#]+)""")
-    private val B93_RE = Regex("""#B93:([^#]+)""")
+    private val DATE = Regex("""(\d{1,2})\.(\d{1,2})\.(\d{4})""")
+    private val TIME = Regex("""(\d{1,2}):(\d{2})(?::(\d{2}))?""")
+    private val COORDINATE = Regex("""(\d+)([nsew])(\d+)""", RegexOption.IGNORE_CASE)
+    private val ZONE = Regex("""(\d+)h([ew])(\d*)""", RegexOption.IGNORE_CASE)
 
-    private val DATE_RE = Regex("""(\d{1,2})\.(\d{1,2})\.(\d{4})""")
-    private val TIME_RE = Regex("""(\d{1,2}):(\d{2})""")
-    private val LAT_N   = Regex("""(\d+)n(\d+)""", RegexOption.IGNORE_CASE)
-    private val LAT_S   = Regex("""(\d+)s(\d+)""", RegexOption.IGNORE_CASE)
-    private val LON_E   = Regex("""(\d+)e(\d+)""", RegexOption.IGNORE_CASE)
-    private val LON_W   = Regex("""(\d+)w(\d+)""", RegexOption.IGNORE_CASE)
-    private val TZ_RE   = Regex("""(\d+)h([ew])(\d*)""", RegexOption.IGNORE_CASE)
+    private const val JULIAN_DAY_1970 = 2440587.5
 
-    fun parse(text: String): List<AafEntry> {
-        val a93List = A93_RE.findAll(text).toList()
-        val b93List = B93_RE.findAll(text).toList()
+    /** Local time is never further from UT than this, summer time included. */
+    private const val MAX_OFFSET_MIN = 16 * 60
 
-        return a93List.mapNotNull { a93 ->
-            val a93Content = a93.groupValues[1].trim()
-            val b93Content = b93List
-                .firstOrNull { it.range.first > a93.range.last }
-                ?.groupValues?.get(1)?.trim()
-            parseEntry(a93Content, b93Content)
+    fun parse(text: String): AafText {
+        val entries = ArrayList<AafEntry>()
+        val refused = ArrayList<String>()
+        for (record in text.split("#A93:").drop(1)) {
+            if (record.isBlank()) continue
+            val entry = entry(record)
+            if (entry != null) entries += entry else refused += name(fields(record)).ifEmpty { record.trim().take(20) }
+        }
+        return AafText(entries, refused)
+    }
+
+    /** What the phone does not have yet, by the rule of the backup file: name, moment and place; copies are counted. */
+    fun notOnPhone(entries: List<AafEntry>, phone: List<BirthDataEntity>): List<AafEntry> {
+        val there = phone.groupingBy(AstroKeyImport::chartKey).eachCountTo(HashMap())
+        return entries.filter { e ->
+            val key = AstroKeyImport.chartKey(e.name, e.year, e.month, e.day, e.hour, e.minute, e.timezoneId, e.latitude, e.longitude)
+            val left = there[key] ?: 0
+            if (left > 0) there[key] = left - 1
+            left == 0
         }
     }
 
-    private fun parseEntry(a93: String, b93: String?): AafEntry? {
-        // Strip any embedded newlines/whitespace runs left over from the raw capture
-        val clean = a93.replace(Regex("""[\r\n\t]+"""), " ").trim()
-        val af = clean.split(",").map { it.trim() }
-        if (af.size < 7) return null
+    private fun entry(record: String): AafEntry? {
+        val person = fields(record)
+        val place = fields(record.substringAfter("#B93:", ""))
+        if (person.size < 7 || place.size < 4) return null
 
-        val lastName  = af[0]
-        val firstName = af[1]
-        val name = if (lastName == "*" || lastName.isBlank()) firstName else "$firstName $lastName"
+        val (day, month, year) = DATE.find(person[3])?.destructured?.toList()?.map(String::toInt) ?: return null
+        val (hour, minute, second) = TIME.find(person[4])?.destructured?.toList()?.map { it.toIntOrNull() ?: 0 } ?: return null
+        val local = secondsOnTheClock(year, month, day, hour, minute, second) ?: return null
+        val latitude = coordinate(place[1], "ns") ?: return null
+        val longitude = coordinate(place[2], "ew") ?: return null
 
-        val dateMatch = DATE_RE.find(af[3]) ?: return null
-        val day   = dateMatch.groupValues[1].toInt()
-        val month = dateMatch.groupValues[2].toInt()
-        val year  = dateMatch.groupValues[3].toInt()
+        // The Julian day is the moment itself, so it leaves no doubt about the zone or summer time
+        val moment = place[0].toDoubleOrNull()?.let { (it - JULIAN_DAY_1970) * 86_400 }
+        val offset = if (moment != null) ((local - moment) / 60).roundToInt() else offset(place[3], place.getOrElse(4) { "" })
+        if (offset == null || abs(offset) > MAX_OFFSET_MIN) return null
 
-        val timeMatch = TIME_RE.find(af[4]) ?: return null
-        val hour   = timeMatch.groupValues[1].toInt()
-        val minute = timeMatch.groupValues[2].toInt()
-
-        val city    = af[5]
-        val country = af.getOrElse(6) { "" }
-
-        // #B93: JulianDay,LatSpec,LonSpec,TZheSpec,DST
-        var lat = 0.0; var lon = 0.0; var timezoneId = "GMT+00:00"
-        if (b93 != null) {
-            val bc = b93.replace(Regex("""[\r\n\t]+"""), " ").trim()
-            val bf = bc.split(",").map { it.trim() }
-            if (bf.size >= 4) {
-                lat = parseCoord(bf[1], isLat = true)  ?: 0.0
-                lon = parseCoord(bf[2], isLat = false) ?: 0.0
-                val dst = bf.getOrElse(4) { "0" }.toIntOrNull() ?: 0
-                timezoneId = parseTz(bf[3], dst)
-            }
-        }
-
-        return AafEntry(name, day, month, year, hour, minute, timezoneId, lat, lon, city, country)
+        return AafEntry(
+            name = name(person), day = day, month = month, year = year, hour = hour, minute = minute,
+            timezoneId = "GMT%s%02d:%02d".format(Locale.ROOT, if (offset < 0) "-" else "+", abs(offset) / 60, abs(offset) % 60),
+            latitude = latitude, longitude = longitude,
+            city = person.subList(5, person.size - 1).joinToString(", "), country = person.last(),
+        )
     }
 
-    private fun parseCoord(field: String, isLat: Boolean): Double? {
-        return if (isLat) {
-            LAT_N.find(field)?.let { m ->
-                m.groupValues[1].toDouble() + m.groupValues[2].toDouble() / 60.0
-            } ?: LAT_S.find(field)?.let { m ->
-                -(m.groupValues[1].toDouble() + m.groupValues[2].toDouble() / 60.0)
-            }
-        } else {
-            LON_E.find(field)?.let { m ->
-                m.groupValues[1].toDouble() + m.groupValues[2].toDouble() / 60.0
-            } ?: LON_W.find(field)?.let { m ->
-                -(m.groupValues[1].toDouble() + m.groupValues[2].toDouble() / 60.0)
-            }
+    private fun fields(line: String): List<String> =
+        line.substringBefore('#').replace(Regex("""\s+"""), " ").split(",").map(String::trim)
+
+    /** An unknown last name is written as an asterisk. */
+    private fun name(person: List<String>): String =
+        listOf(person.getOrElse(1) { "" }, person[0]).filter { it.isNotBlank() && it != "*" }.joinToString(" ")
+
+    /** Null when there is no such day or hour. The app counts in the Gregorian calendar, so it cannot take earlier dates. */
+    private fun secondsOnTheClock(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int): Long? {
+        if (year < 1583) return null
+        val clock = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear(); isLenient = false; set(year, month - 1, day, hour, minute, second)
         }
+        return try { clock.timeInMillis / 1000 } catch (e: IllegalArgumentException) { null }
     }
 
-    // DST adds 1h to east offsets, subtracts 1h from west offsets
-    private fun parseTz(field: String, dst: Int): String {
-        val m = TZ_RE.find(field) ?: return "GMT+00:00"
-        val hBase = m.groupValues[1].toInt()
-        val dir   = m.groupValues[2].lowercase()
-        val min   = m.groupValues[3].toIntOrNull() ?: 0
-        val h     = if (dir == "e") hBase + dst else hBase - dst
-        val sign  = if (dir == "e") "+" else "-"
-        return "GMT${sign}%02d:%02d".format(h, min)
+    /** `37n23` is 37°23′ north; south and west count down from zero. */
+    private fun coordinate(field: String, directions: String): Double? {
+        val (degrees, direction, minutes) = COORDINATE.find(field)?.destructured ?: return null
+        val at = directions.indexOf(direction.lowercase())
+        if (at < 0) return null
+        return (degrees.toInt() + minutes.toInt() / 60.0) * if (at == 0) 1 else -1
+    }
+
+    /** `8hw00` is eight hours west; [summer] is how many hours the clocks were ahead of that. */
+    private fun offset(zone: String, summer: String): Int? {
+        val (hours, direction, minutes) = ZONE.find(zone)?.destructured ?: return null
+        val standard = hours.toInt() * 60 + (minutes.toIntOrNull() ?: 0)
+        return (if (direction.lowercase() == "w") -standard else standard) + 60 * (summer.takeWhile(Char::isDigit).toIntOrNull() ?: 0)
     }
 }

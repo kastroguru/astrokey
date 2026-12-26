@@ -1,5 +1,6 @@
 package eu.kastroguru.astrodiary.ui.transit
 
+import eu.kastroguru.astrodiary.data.longDatePattern
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -22,6 +23,7 @@ import eu.kastroguru.astrodiary.ui.chart.localizedName
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
+import eu.kastroguru.astrodiary.ui.events.EventAspectPhrase
 import java.util.Locale
 import eu.kastroguru.astrodiary.ui.chart.withSignBadges
 
@@ -53,7 +55,7 @@ class TransitAspectDetailFragment : Fragment() {
         directedLon = (arguments?.getFloat("directedLon") ?: -1f).toDouble().let { if (it < 0) Double.NaN else it }
 
         aspectDeg = arguments?.getInt("aspectDeg") ?: -1
-        viewModel.load(natalId, transitMs, natalKey, transitKey, aspectDeg, isPd)
+        viewModel.load(natalId, transitMs, natalKey, transitKey, aspectDeg, isPd, directedLon)
 
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -76,7 +78,7 @@ class TransitAspectDetailFragment : Fragment() {
             "saturn" to natal.saturnD, "uranus" to natal.uranusD, "neptune" to natal.neptuneD,
             "pluto" to natal.plutoD, "chiron" to natal.chironD, "rahu" to natal.rahuD,
             "lilith" to natal.lilithD
-        )
+        ) + listOfNotNull(natalAngle(state)?.let { state.focusNatalKey to it })
         // In primary-directions mode the outer point is the promissor's DIRECTED position
         // (not its transit position): show only that point so the wheel reflects the direction.
         val transitAbs = if (isPd && !directedLon.isNaN())
@@ -89,15 +91,16 @@ class TransitAspectDetailFragment : Fragment() {
             focusTransitKey = state.focusTransitKey
             natalRulerKey   = state.natalRulerKey
             transitRulerKey = state.transitRulerKey
-            natalCusps      = state.natalCusps
+            natalHouses     = state.natalHouses
             this.natalAbs   = natalAbs
             this.transitAbs = transitAbs
         }
 
         // ── Title: "♅ Уран → ♂ Марс" ─────────────────────────────────────────
         val nPlanet = Planet.values().find { it.key == state.focusNatalKey }
+        val natalName = EventAspectPhrase.pointName(requireContext(), state.focusNatalKey)
         val tPlanet = Planet.values().find { it.key == state.focusTransitKey }
-        binding.tvPlanetTitle.text = "${tPlanet?.glyph ?: state.focusTransitKey} → ${nPlanet?.glyph ?: state.focusNatalKey}"
+        binding.tvPlanetTitle.text = "${tPlanet?.glyph ?: state.focusTransitKey} → ${nPlanet?.glyph ?: natalName}"
 
         val nNatalPos  = natalAbs[state.focusNatalKey]
         val tTransPos  = transitAbs[state.focusTransitKey]
@@ -110,10 +113,10 @@ class TransitAspectDetailFragment : Fragment() {
             "${s.symbol} ${s.localizedName(requireContext())}"
         } else ""
         binding.tvAspectDetail.text = withSignBadges(
-            "${tPlanet?.localizedName(requireContext()) ?: state.focusTransitKey} $tSignLabel  ✦  ${natal.name}: ${nPlanet?.localizedName(requireContext()) ?: state.focusNatalKey} $nSignLabel")
+            "${tPlanet?.localizedName(requireContext()) ?: state.focusTransitKey} $tSignLabel  ✦  ${natal.name}: ${natalName} $nSignLabel")
 
         // ── Legend ────────────────────────────────────────────────────────────
-        binding.tvLegendNatal.text   = getString(R.string.legend_natal_aspects, nPlanet?.localizedName(requireContext()) ?: state.focusNatalKey)
+        binding.tvLegendNatal.text   = getString(R.string.legend_natal_aspects, natalName)
         binding.tvLegendTransit.text = getString(
             if (isPd) R.string.legend_directed_aspects else R.string.legend_transit_aspects,
             tPlanet?.localizedName(requireContext()) ?: state.focusTransitKey)
@@ -129,6 +132,17 @@ class TransitAspectDetailFragment : Fragment() {
             binding.tvInterpretation.text = interp
         } else {
             binding.tvInterpretation.visibility = View.GONE
+        }
+    }
+
+    /** Directions reach the angles too; those are not among the planets of the chart. */
+    private fun natalAngle(state: FocusAspectState): Double? = state.natalHouses?.run {
+        when (state.focusNatalKey) {
+            "asc" -> ascendant
+            "desc" -> descendant
+            "mc" -> midheaven
+            "ic" -> imumCoeli
+            else -> null
         }
     }
 
@@ -156,7 +170,7 @@ class TransitAspectDetailFragment : Fragment() {
         // The Moon is through an aspect within hours, so for it the day alone says nothing.
         val hours = passage.enterMs != null && passage.exitMs != null &&
             passage.exitMs - passage.enterMs < 3 * 86_400_000L
-        val fmt = SimpleDateFormat(if (hours) "d MMMM, HH:mm" else "d MMMM yyyy", Locale.getDefault())
+        val fmt = SimpleDateFormat(if (hours) longDatePattern(year = false) + ", HH:mm" else longDatePattern(), Locale.getDefault())
         fun date(ms: Long) = fmt.format(Date(ms))
 
         binding.tvWindowRange.text = when {

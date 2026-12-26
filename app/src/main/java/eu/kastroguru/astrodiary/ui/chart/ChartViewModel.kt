@@ -8,10 +8,13 @@ import eu.kastroguru.astrodiary.data.db.entity.BirthDataEntity
 import eu.kastroguru.astrodiary.data.repository.BirthDataRepository
 import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.domain.model.AstroData
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -27,11 +30,15 @@ class ChartViewModel @Inject constructor(
     private val _astroData = MutableStateFlow<AstroData?>(null)
     val astroData: StateFlow<AstroData?> = _astroData.asStateFlow()
 
+    private var loadJob: Job? = null
+
     fun load(id: Long) {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             val e = repository.getById(id) ?: return@launch
+            val data = withContext(Dispatchers.Default) { entityToAstroData(e) }
             _entity.value = e
-            _astroData.value = entityToAstroData(e)
+            _astroData.value = data
         }
     }
 

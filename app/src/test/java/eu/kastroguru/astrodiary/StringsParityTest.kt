@@ -53,4 +53,12 @@ class StringsParityTest {
         // A translation that drops or renumbers %1$s crashes at runtime rather than reading oddly.
         assertEquals("Format arguments differ between languages for: $mismatched", emptyList<String>(), mismatched)
     }
+
+    /** A Latin letter that looks like a Cyrillic one is invisible on the screen, but not to a search or a screen reader. */
+    @Test
+    fun noWordMixesTheTwoAlphabets() {
+        val mixed = Regex("""[а-яА-Я][a-zA-Z]|[a-zA-Z][а-яА-Я]""")
+        val bad = strings(bg).mapValues { it.value.replace(Regex("""\\[nt]"""), " ") }.filterValues { mixed.containsMatchIn(it) }.keys
+        assertTrue("Latin letter inside a Cyrillic word: $bad", bad.isEmpty())
+    }
 }

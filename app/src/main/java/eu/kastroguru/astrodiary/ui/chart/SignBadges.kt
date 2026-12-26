@@ -72,26 +72,30 @@ fun withSignBadges(text: CharSequence): CharSequence {
     return out
 }
 
+/** What a cell of the home-screen widget shows: a glyph above the badge of a sign and the degree in it. */
+class SignCell(val glyph: String, val sign: ZodiacSign, val degree: String, val color: Int)
+
 /**
- * [prefix], the badge and [suffix] in one line, rendered to a bitmap — for a home-screen widget,
- * where a RemoteViews text cannot carry a drawing span.
+ * The cells as pictures of one size, so that a widget scales all of them alike. Pictures, because a
+ * RemoteViews text cannot carry a drawing span. [textPx] is the size of the degree.
  */
-fun signBadgeLineBitmap(prefix: String, sign: ZodiacSign?, suffix: String, textPx: Float, color: Int): Bitmap {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = textPx; this.color = color }
-    val badge = if (sign != null) textPx * (BADGE_EM + 2 * BADGE_SIDE_EM) else 0f
-    val width = paint.measureText(prefix) + badge + paint.measureText(suffix)
-    val fm = paint.fontMetrics
-    val height = maxOf(fm.descent - fm.ascent, textPx * BADGE_EM)
-    val bmp = Bitmap.createBitmap(ceil(width).toInt().coerceAtLeast(1), ceil(height).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bmp)
-    val baseline = (height - (fm.descent - fm.ascent)) / 2 - fm.ascent
-    var x = 0f
-    canvas.drawText(prefix, x, baseline, paint); x += paint.measureText(prefix)
-    if (sign != null) {
-        val r = textPx * BADGE_EM / 2
-        ZodiacGlyphs.drawBadge(canvas, sign, x + textPx * BADGE_SIDE_EM + r, baseline - textPx * 0.35f, r)
-        x += badge
+fun signCellBitmaps(cells: List<SignCell>, textPx: Float): List<Bitmap> {
+    val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = textPx * 1.5f; textAlign = Paint.Align.CENTER }
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = textPx }
+    val badge = textPx * (BADGE_EM + 2 * BADGE_SIDE_EM)
+    val width = maxOf(cells.maxOf { glyph.measureText(it.glyph) }, badge + cells.maxOf { text.measureText(it.degree) })
+    val below = glyph.fontMetrics.run { descent - ascent }
+    val height = below + text.fontMetrics.run { descent - ascent }
+    return cells.map { cell ->
+        val bitmap = Bitmap.createBitmap(ceil(width).toInt(), ceil(height).toInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        glyph.color = cell.color
+        text.color = cell.color
+        canvas.drawText(cell.glyph, width / 2, -glyph.fontMetrics.ascent, glyph)
+        val left = (width - badge - text.measureText(cell.degree)) / 2
+        val baseline = below - text.fontMetrics.ascent
+        ZodiacGlyphs.drawBadge(canvas, cell.sign, left + badge / 2, baseline - textPx * 0.35f, textPx * BADGE_EM / 2)
+        canvas.drawText(cell.degree, left + badge, baseline, text)
+        bitmap
     }
-    canvas.drawText(suffix, x, baseline, paint)
-    return bmp
 }

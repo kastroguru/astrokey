@@ -3,7 +3,7 @@ package eu.kastroguru.astrodiary.domain.humandesign
 /**
  * The incarnation cross: the gates of the Sun and the Earth on both sides of the chart, about 70 %
  * of what is said to imprint a person. The four gates and the angle are plain derivation; the
- * poetic name of each cross is a published table and is deliberately not reproduced.
+ * names people know are a published table and are deliberately not reproduced: ours are in [reading].
  */
 data class HdIncarnationCross(
     val personalitySun: Int,

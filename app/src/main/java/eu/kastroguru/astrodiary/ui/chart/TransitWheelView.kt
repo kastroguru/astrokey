@@ -12,6 +12,7 @@ import eu.kastroguru.astrodiary.data.AspectPrefs
 import eu.kastroguru.astrodiary.domain.calculator.TransitTimeline
 import eu.kastroguru.astrodiary.domain.model.AstroData
 import eu.kastroguru.astrodiary.domain.model.ChartUtil
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import kotlin.math.cos
@@ -37,8 +38,8 @@ class TransitWheelView @JvmOverloads constructor(
     /** One line across the middle, by planet key. */
     data class Link(val transitKey: String, val natalKey: String, val angle: Int, val orb: Double)
 
-    /** Natal cusps in the current house system. */
-    var natalCusps: List<Double> = emptyList()
+    /** The natal houses in the current house system. */
+    var natalHouses: Houses? = null
         set(v) { field = v; invalidate() }
     var natalPlanets: Map<String, Double> = emptyMap()
         set(v) { field = v; invalidate() }
@@ -67,6 +68,7 @@ class TransitWheelView @JvmOverloads constructor(
         const val R_N_DEG    = 0.522f
         const val R_HOUSE    = 0.490f   // house numbers sit between this circle and the aspect circle
         const val R_ASPECT   = 0.430f
+        const val R_ANGLE    = 0.392f   // names of the angles that are no cusp
         const val TICK       = 0.022f
         // Smallest angle between two labels; the natal ring is shorter, so it needs more
         const val T_SEP = 7.5
@@ -104,7 +106,7 @@ class TransitWheelView @JvmOverloads constructor(
         super.onDraw(canvas)
         hits.clear()
         val transit = transitData ?: return
-        if (natalCusps.size != 12) return
+        val houses = natalHouses ?: return
         val cx = width / 2f; val cy = height / 2f
         val r = min(cx, cy) * 0.98f
         if (r <= 0f) return
@@ -126,26 +128,26 @@ class TransitWheelView @JvmOverloads constructor(
 
         WheelArt.disc(canvas, cx, cy, r * R_SIGN_OUT)
         WheelArt.zodiacRing(canvas, cx, cy, r * R_SIGN_OUT, r * R_SIGN_IN, ::angle)
-        drawHouses(canvas, cx, cy, r)
+        drawHouses(canvas, cx, cy, r, houses)
         for (f in listOf(R_DIVIDER, R_HOUSE, R_ASPECT)) canvas.drawCircle(cx, cy, r * f, circPnt)
         WheelArt.degreeScale(canvas, cx, cy, r * R_SIGN_IN, ::angle)
         drawLinks(canvas, cx, cy, r, transits, natals)
+        WheelArt.angleNames(canvas, cx, cy, r * R_ANGLE, r * 0.040f, houses.lines, ::angle)
         drawRing(canvas, cx, cy, r, transits, TRANSIT_COLOR, R_SIGN_IN, R_T_GLYPH, R_T_DEG, T_SEP, 0.082f)
         drawRing(canvas, cx, cy, r, natals, NATAL_COLOR, R_DIVIDER, R_N_GLYPH, R_N_DEG, N_SEP, 0.076f)
         drawLegend(canvas, cx, cy, r)
     }
 
-    private fun drawHouses(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+    private fun drawHouses(canvas: Canvas, cx: Float, cy: Float, r: Float, houses: Houses) {
+        for (line in houses.lines) {
+            cuspPnt.color = ZodiacGlyphs.elementColor(ZodiacSign.fromDegree(line.longitude.mod(360.0)).element)
+            cuspPnt.strokeWidth = if (line.angle != null) 4.5f else 3f   // the four angles are thicker
+            spoke(canvas, cx, cy, r * R_ASPECT, r * R_SIGN_IN, angle(line.longitude), cuspPnt)
+        }
         textPnt.textSize = r * 0.038f
         textPnt.color = WheelArt.INK_SOFT
-        for (i in 0 until 12) {
-            val cusp = natalCusps[i]
-            cuspPnt.color = ZodiacGlyphs.elementColor(ZodiacSign.fromDegree(cusp.mod(360.0)).element)
-            cuspPnt.strokeWidth = if (i % 3 == 0) 4.5f else 3f   // the four angles are thicker
-            spoke(canvas, cx, cy, r * R_ASPECT, r * R_SIGN_IN, angle(cusp), cuspPnt)
-            val a = angle(cusp + (natalCusps[(i + 1) % 12] - cusp).mod(360.0) / 2)
-            label(canvas, "${i + 1}", cx, cy, r * (R_HOUSE + R_ASPECT) / 2f, a)
-        }
+        for (house in 1..12)
+            label(canvas, "$house", cx, cy, r * (R_HOUSE + R_ASPECT) / 2f, angle(houses.numberAt(house)))
     }
 
     private fun drawLinks(canvas: Canvas, cx: Float, cy: Float, r: Float, transits: List<Body>, natals: List<Body>) {
@@ -243,7 +245,7 @@ class TransitWheelView @JvmOverloads constructor(
     }
 
     // ── Geometry: canvas angles, 0° = right, growing clockwise; the Ascendant is at 180° ──────────
-    private fun angle(lon: Double): Double = (180.0 - (lon - natalCusps[0])).mod(360.0)
+    private fun angle(lon: Double): Double = (180.0 - (lon - (natalHouses?.ascendant ?: 0.0))).mod(360.0)
     private fun x(cx: Float, rad: Float, deg: Double) = cx + rad * cos(Math.toRadians(deg)).toFloat()
     private fun y(cy: Float, rad: Float, deg: Double) = cy + rad * sin(Math.toRadians(deg)).toFloat()
     private fun spoke(c: Canvas, cx: Float, cy: Float, r1: Float, r2: Float, deg: Double, p: Paint) =

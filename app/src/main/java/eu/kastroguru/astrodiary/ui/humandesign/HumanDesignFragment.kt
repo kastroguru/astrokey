@@ -11,7 +11,6 @@ import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.cardview.widget.CardView
 import androidx.core.content.ContextCompat
 import androidx.core.view.setPadding
@@ -33,6 +32,8 @@ import eu.kastroguru.astrodiary.ui.export.ExportSheet
 import eu.kastroguru.astrodiary.ui.export.ExportSection
 import eu.kastroguru.astrodiary.ui.export.ExportDoc
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.loc
+import eu.kastroguru.astrodiary.data.tr
 import eu.kastroguru.astrodiary.databinding.FragmentHumanDesignBinding
 import eu.kastroguru.astrodiary.domain.humandesign.*
 import kotlinx.coroutines.launch
@@ -55,6 +56,7 @@ class HumanDesignFragment : Fragment(), Exportable {
         binding.bodygraph.onCenterTap = { showCenter(it) }
         binding.bodygraph.onGateTap = { showGate(it) }
         binding.pathView.onStopTap = { showStop(it) }
+        binding.pathView.onWayTap = { showWay(it) }
         HdTab.values().forEach { binding.tabs.addTab(binding.tabs.newTab().setText(it.title), it == viewModel.tab) }
         binding.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(t: TabLayout.Tab) {
@@ -148,10 +150,10 @@ class HumanDesignFragment : Fragment(), Exportable {
         add(getString(R.string.hd_authority) to getString(authorityRes(chart.authority)))
         add(getString(R.string.hd_profile) to "${chart.profilePersonalityLine}/${chart.profileDesignLine}")
         add(getString(R.string.hd_definition) to getString(definitionRes(chart.definition)))
-        HdDescriptions.typeInfo[chart.type]?.let { add((if (isBg()) "Подпис" else "Signature") to it.signature.loc()) }
+        HdDescriptions.typeInfo[chart.type]?.let { add(tr("Signature", "Подпис") to it.signature.loc()) }
         add(getString(R.string.hd_not_self) to getString(notSelfRes(chart.type)))
         chart.incarnationCross()?.let {
-            add(getString(R.string.hd_cross) to getString(crossRes(it.angle)) + " · " + it.notation)
+            add(getString(R.string.hd_cross) to it.reading().name.loc() + "\n" + it.notation)
         }
     }
 
@@ -231,20 +233,26 @@ class HumanDesignFragment : Fragment(), Exportable {
         val chart = state.chart ?: return null
         val person = state.selected ?: return null
         val title = getString(R.string.human_design)
+        val body = pictureOf(binding.bodygraph)
+        val path = if (chart.path().isEmpty()) null else pictureOf(binding.pathView)
         return ExportDoc(
             title = person.name,
             subtitle = "$title  ·  %02d.%02d.%04d, %02d:%02d  ·  %s".format(
                 person.day, person.month, person.year, person.hour, person.minutes, person.city),
             fileName = ExportSheet.fileName(person.name, title),
-            picture = bodygraphPicture(),
+            picture = body,
             facts = listOf(getString(R.string.hd_type_section) to getString(typeRes(chart.type)),
-                getString(R.string.hd_strategy) to getString(strategyRes(chart.type))) + summary(chart),
-            sections = written.toList(),
+                getString(R.string.hd_strategy) to getString(strategyRes(chart.type))) +
+                summary(chart).map { (label, value) -> label to value.replace("\n", "  ·  ") },   // one line each on paper
+            sections = written.map {
+                if (it.title == getString(R.string.hd_tab_path)) ExportSection(it.title, it.heading, it.items, path) else it
+            },
+            imagePicture = path.takeIf { viewModel.tab == HdTab.PATH } ?: body,
         )
     }
 
-    /** The chart page may never have been on screen (the app reopened on another page): lay it out first. */
-    private fun bodygraphPicture() = binding.bodygraph.run {
+    /** A page that was never on screen (the app reopened on another one) has no size yet: lay it out first. */
+    private fun pictureOf(view: View) = view.run {
         if (width == 0) {
             measure(View.MeasureSpec.makeMeasureSpec(binding.descriptionsContainer.width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -324,8 +332,6 @@ class HumanDesignFragment : Fragment(), Exportable {
     }
 
     // ── Locale helper ─────────────────────────────────────────────────────────
-    private fun isBg() = AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("bg")
-    private fun Pair<String, String>.loc() = if (isBg()) second else first
 
     // ── Description cards ─────────────────────────────────────────────────────
     private fun buildDescriptions(state: HumanDesignUiState, chart: HumanDesignChart) {
@@ -338,14 +344,14 @@ class HumanDesignFragment : Fragment(), Exportable {
         HdDescriptions.typeInfo[chart.type]?.let { ti ->
             val pct = "${ti.name.loc()} · ${ti.percent}"
             addDescCard(
-                title   = if (isBg()) getString(R.string.hd_type_section) else "Type",
+                title   = getString(R.string.hd_type_section),
                 heading = pct,
                 items   = listOf(
-                    (if (isBg()) "Аура" else "Aura") to ti.aura.loc(),
-                    (if (isBg()) "Описание" else "Description") to ti.description.loc(),
-                    (if (isBg()) "Стратегия" else "Strategy") to ti.strategy.loc(),
-                    (if (isBg()) "Подпис" else "Signature") to ti.signature.loc(),
-                    (if (isBg()) "Не-Аз тема" else "Not-Self Theme") to ti.notSelf.loc()
+                    tr("Aura", "Аура") to ti.aura.loc(),
+                    tr("Description", "Описание") to ti.description.loc(),
+                    tr("Strategy", "Стратегия") to ti.strategy.loc(),
+                    tr("Signature", "Подпис") to ti.signature.loc(),
+                    tr("Not-Self Theme", "Не-Аз тема") to ti.notSelf.loc()
                 )
             )
         }
@@ -353,9 +359,9 @@ class HumanDesignFragment : Fragment(), Exportable {
         // Authority
         HdDescriptions.authorityInfo[chart.authority]?.let { desc ->
             addDescCard(
-                title   = if (isBg()) getString(R.string.hd_authority) else "Authority",
+                title   = getString(R.string.hd_authority),
                 heading = getString(authorityRes(chart.authority)),
-                items   = listOf((if (isBg()) "Как работи" else "How it works") to desc.loc())
+                items   = listOf(tr("How it works", "Как работи") to desc.loc())
             )
         }
 
@@ -363,22 +369,27 @@ class HumanDesignFragment : Fragment(), Exportable {
         val profileKey = HdDescriptions.profileKey(chart.profilePersonalityLine, chart.profileDesignLine)
         HdDescriptions.profileInfo[profileKey]?.let { desc ->
             addDescCard(
-                title   = if (isBg()) getString(R.string.hd_profile) else "Profile",
+                title   = getString(R.string.hd_profile),
                 heading = "$profileKey  —  ${desc.loc().substringBefore(':')}",
-                items   = listOf((if (isBg()) "Описание" else "Description") to desc.loc().substringAfter(':').trim())
+                items   = listOf(tr("Description", "Описание") to desc.loc().substringAfter(':').trim())
             )
         }
 
         buildTypeAnswers(chart)
+        buildDecisionCard(chart)
+        buildExperimentCard(chart)
         buildParentingCard(chart)
+
+        page = HdTab.WORK
+        buildWorkCards(chart)
 
         page = HdTab.CHART
         // Definition
         HdDescriptions.definitionInfo[chart.definition]?.let { desc ->
             addDescCard(
-                title   = if (isBg()) getString(R.string.hd_definition) else "Definition",
+                title   = getString(R.string.hd_definition),
                 heading = getString(definitionRes(chart.definition)),
-                items   = listOf((if (isBg()) "Значение" else "Meaning") to desc.loc())
+                items   = listOf(tr("Meaning", "Значение") to desc.loc())
             )
         }
 
@@ -386,8 +397,14 @@ class HumanDesignFragment : Fragment(), Exportable {
         chart.incarnationCross()?.let { cross ->
             addDescCard(
                 title   = getString(R.string.hd_cross),
-                heading = getString(crossRes(cross.angle)) + " · " + cross.notation,
-                items   = listOfNotNull(HdCrossTexts.angle[cross.angle]?.let { (if (isBg()) "Какво значи" else "What it means") to it.loc() })
+                heading = cross.reading().name.loc(),
+                items   = listOfNotNull(
+                    "" to cross.reading().text.loc(),
+                    HdCrossTexts.angle[cross.angle]?.let { getString(crossRes(cross.angle)) to it.loc() },
+                    getString(R.string.hd_cross_gates, cross.notation) to
+                        listOf(R.string.hd_personality to cross.personalitySun, R.string.hd_personality to cross.personalityEarth,
+                            R.string.hd_design to cross.designSun, R.string.hd_design to cross.designEarth)
+                            .joinToString("\n") { (side, gate) -> "${getString(side)}: ${gateTitle(gate)}" })
             )
         }
 
@@ -400,7 +417,7 @@ class HumanDesignFragment : Fragment(), Exportable {
             }
             if (centerItems.isNotEmpty())
                 addDescCard(
-                    title   = if (isBg()) "Дефинирани центрове" else "Defined Centers",
+                    title   = tr("Defined Centers", "Дефинирани центрове"),
                     heading = null,
                     items   = centerItems
                 )
@@ -416,7 +433,7 @@ class HumanDesignFragment : Fragment(), Exportable {
             }
             if (items.isNotEmpty())
                 addDescCard(
-                    title   = if (isBg()) "Недефинирани центрове" else "Undefined Centers",
+                    title   = tr("Undefined Centers", "Недефинирани центрове"),
                     heading = null,
                     items   = items
                 )
@@ -427,9 +444,8 @@ class HumanDesignFragment : Fragment(), Exportable {
             }
             if (conditioning.isNotEmpty())
                 addDescCard(
-                    title   = if (isBg()) "Къде не сте себе си" else "Where you are not yourself",
-                    heading = if (isBg()) "Фалшивите въпроси на отвореното"
-                              else "The false questions of your openness",
+                    title   = tr("Where you are not yourself", "Къде не сте себе си"),
+                    heading = tr("The false questions of your openness", "Фалшивите въпроси на отвореното"),
                     items   = conditioning
                 )
         }
@@ -443,7 +459,7 @@ class HumanDesignFragment : Fragment(), Exportable {
             }
             if (channelItems.isNotEmpty())
                 addDescCard(
-                    title   = if (isBg()) "Активни канали" else "Active Channels",
+                    title   = tr("Active Channels", "Активни канали"),
                     heading = null,
                     items   = channelItems
                 )
@@ -495,6 +511,48 @@ class HumanDesignFragment : Fragment(), Exportable {
             addDescCard(getString(R.string.hd_story), getString(authorityRes(chart.authority)),
                 listOf("" to text.loc(), "" to getString(R.string.hd_story_note)))
         }
+    }
+
+    private fun buildDecisionCard(chart: HumanDesignChart) {
+        val d = HdPracticeTexts.decision.getValue(chart.authority)
+        val waves = if (chart.authority == HdAuthority.EMOTIONAL) chart.waves() else emptyList()
+        addDescCard(getString(R.string.hd_decide), getString(authorityRes(chart.authority)), listOf(
+            getString(R.string.hd_decide_before) to d.before.loc(),
+            getString(R.string.hd_decide_signal) to d.signal.loc(),
+            getString(R.string.hd_decide_trap) to d.trap.loc(),
+            getString(R.string.hd_decide_practice) to d.practice.loc(),
+        ) + waves.map { getString(waveRes(it)) to HdPracticeTexts.wave.getValue(it).loc() })
+    }
+
+    private fun waveRes(w: HdWave) = when (w) {
+        HdWave.TRIBAL -> R.string.hd_wave_tribal
+        HdWave.INDIVIDUAL -> R.string.hd_wave_individual
+        HdWave.COLLECTIVE -> R.string.hd_wave_collective
+    }
+
+    private fun buildExperimentCard(chart: HumanDesignChart) {
+        val e = HdPracticeTexts.experiment.getValue(chart.type)
+        addDescCard(getString(R.string.hd_now_what), getString(typeRes(chart.type)), listOf(
+            "" to HdPracticeTexts.experimentIntro.loc(),
+            getString(R.string.hd_now_week) to e.week.loc(),
+            getString(R.string.hd_now_months) to e.months.loc(),
+            getString(R.string.hd_now_years) to e.years.loc()))
+    }
+
+    private fun buildWorkCards(chart: HumanDesignChart) {
+        addDescCard(getString(R.string.hd_work_how), getString(typeRes(chart.type)),
+            listOf("" to HdWorkTexts.type.getValue(chart.type).loc()), open = true)
+        fun center(c: HdCenter, title: Int, texts: Map<Boolean, Pair<String, String>>) {
+            val defined = c in chart.definedCenters
+            val status = getString(if (defined) R.string.hd_center_defined else R.string.hd_center_open)
+            addDescCard(getString(title), "${centerName(c)} · $status", listOf("" to texts.getValue(defined).loc()), open = true)
+        }
+        center(HdCenter.HEART, R.string.hd_work_price, HdWorkTexts.heart)
+        center(HdCenter.ROOT, R.string.hd_work_deadlines, HdWorkTexts.root)
+        val money = chart.definedChannels.mapNotNull { ch ->
+            HdWorkTexts.channel[HdDescriptions.channelKey(ch)]?.let { channelLabel(ch) to it.loc() }
+        }
+        if (money.isNotEmpty()) addDescCard(getString(R.string.hd_work_channels), null, money, open = true)
     }
 
     private fun buildArrowPortrait(chart: HumanDesignChart) {
@@ -557,20 +615,31 @@ class HumanDesignFragment : Fragment(), Exportable {
     }
 
     private fun pathContent(chart: HumanDesignChart) = HdPathView.Content(
-        stops = chart.path().map { HdPathView.Stop("${it.gate}.${it.line}", HdPathTexts.step.getValue(it.step).name.loc(), it.step.isDesign) },
-        parts = HdPathPart.values().map { HdPathTexts.part.getValue(it).loc() },
+        stops = chart.path().associate {
+            it.step to HdPathView.Stop("${it.gate}.${it.line}", stopName(it.step))
+        },
+        ways = HdWay.values().associateWith { HdPathTexts.wayText(it).name.loc() },
     )
+
+    private fun stopName(step: HdStep) = HdPathTexts.step.getValue(step).name.loc()
 
     private fun stopItems(stop: HdPathStop): List<Pair<String, String>> {
         val side = getString(if (stop.step.isDesign) R.string.hd_design else R.string.hd_personality)
+        // The three leaps are one text under one heading that names all three ends
+        val (leaps, roads) = HdWay.values().filter { it.from == stop.step }.partition { it.isLeap }
+        val ways = roads.map { w -> HdPathTexts.way.getValue(w).let { "${it.name.loc()} → ${stopName(w.to)}" to it.question.loc() } } +
+            listOfNotNull(HdPathTexts.leap.takeIf { leaps.isNotEmpty() }?.let { "${it.name.loc()} ↔ ${leaps.joinToString(", ") { w -> stopName(w.to) }}" to it.question.loc() })
         return listOf("${bodyName(stop.step.body)} · $side" to HdPathTexts.step.getValue(stop.step).question.loc(),
-            gateTitle(stop.gate) to "") + giftItems(stop.gate) + lineItem(stop.line) +
-            listOfNotNull(HdPathTexts.onward[stop.step]?.let { getString(R.string.hd_onward) to it.loc() })
+            gateTitle(stop.gate) to "") + giftItems(stop.gate) + lineItem(stop.line) + ways
     }
 
-    private fun showStop(index: Int) {
-        val stop = viewModel.state.value.chart?.path()?.getOrNull(index) ?: return
-        explain("${index + 1}. ${HdPathTexts.step.getValue(stop.step).name.loc()}", stopItems(stop).joinToString("\n\n") { (l, t) ->
+    private fun showWay(way: HdWay) = HdPathTexts.wayText(way).let {
+        explain(it.name.loc(), "**${stopName(way.from)} ${if (way.isLeap) "↔" else "→"} ${stopName(way.to)}**\n${it.question.loc()}")
+    }
+
+    private fun showStop(step: HdStep) {
+        val stop = viewModel.state.value.chart?.path()?.firstOrNull { it.step == step } ?: return
+        explain("${step.ordinal + 1}. ${stopName(step)}", stopItems(stop).joinToString("\n\n") { (l, t) ->
             if (t.isEmpty()) "**$l**" else "**$l**\n$t" })
     }
 
@@ -580,12 +649,12 @@ class HumanDesignFragment : Fragment(), Exportable {
         addDescCard(getString(R.string.hd_tab_path), null, listOf("" to HdPathTexts.intro.loc()), open = true)
         stops.forEachIndexed { i, stop ->
             addDescCard(HdPathTexts.part.getValue(stop.step.part).loc(),
-                "${i + 1}. ${HdPathTexts.step.getValue(stop.step).name.loc()} · ${stop.gate}.${stop.line}", stopItems(stop))
+                "${i + 1}. ${stopName(stop.step)} · ${stop.gate}.${stop.line}", stopItems(stop))
         }
     }
 
     // ── Labels ────────────────────────────────────────────────────────────────
-    private fun gateLabel(g: Int) = if (isBg()) "Гейт $g" else "Gate $g"
+    private fun gateLabel(g: Int) = tr("Gate", "Гейт") + " $g"
 
     /** Localized channel name, taken from the one place it is already written. */
     private fun channelLabel(ch: HdChannel): String =
@@ -615,17 +684,17 @@ class HumanDesignFragment : Fragment(), Exportable {
             }
         }
         addDescCard(
-            title   = if (isBg()) "Днес" else "Today",
-            heading = if (isBg()) "Небето върху вашата карта" else "The sky against your own chart",
+            title   = tr("Today", "Днес"),
+            heading = tr("The sky against your own chart", "Небето върху вашата карта"),
             items   = items,
             open    = true
         )
     }
 
     private fun effectLabel(e: HdTransitEffect) = when (e) {
-        HdTransitEffect.COMPLETES -> if (isBg()) "Затваря верига у вас" else "Closes a circuit in you"
-        HdTransitEffect.AMPLIFIES -> if (isBg()) "Усилва ваше" else "Amplifies what you have"
-        HdTransitEffect.OPEN      -> if (isBg()) "Пада в отвореното" else "Lands in your openness"
+        HdTransitEffect.COMPLETES -> tr("Closes a circuit in you", "Затваря верига у вас")
+        HdTransitEffect.AMPLIFIES -> tr("Amplifies what you have", "Усилва ваше")
+        HdTransitEffect.OPEN      -> tr("Lands in your openness", "Пада в отвореното")
     }
 
     // ── Hanging gates ─────────────────────────────────────────────────────────
@@ -639,14 +708,14 @@ class HumanDesignFragment : Fragment(), Exportable {
             val channels = hangs.joinToString(", ") { channelLabel(it.channel) }
             val head = "${gateLabel(gate)} → $seeks  ·  $channels" +
                 if (hangs.any { it.opensNewCentre })
-                    (if (isBg()) "  ·  отваря нов център" else "  ·  opens a new centre")
+                    tr("  ·  opens a new centre", "  ·  отваря нов център")
                 else ""
             head to text
         }
         if (items.isEmpty()) return
         addDescCard(
-            title   = if (isBg()) "Какво търсите в другите" else "What you look for in others",
-            heading = if (isBg()) "Висящи гейтове (${items.size})" else "Hanging gates (${items.size})",
+            title   = tr("What you look for in others", "Какво търсите в другите"),
+            heading = tr("Hanging gates", "Висящи гейтове") + " (${items.size})",
             items   = items
         )
     }
@@ -665,35 +734,32 @@ class HumanDesignFragment : Fragment(), Exportable {
         }
 
         add("determination",
-            if (isBg()) "Храносмилане (Слънце в дизайна)" else "Digestion (Design Sun)",
+            tr("Digestion (Design Sun)", "Храносмилане (Слънце в дизайна)"),
             determinationName(v.determination),
             HdVariableTexts.determination[v.determination]?.loc())
         add("environment",
-            if (isBg()) "Среда (възел в дизайна)" else "Environment (Design Node)",
+            tr("Environment (Design Node)", "Среда (възел в дизайна)"),
             environmentName(v.environment),
             HdVariableTexts.environment[v.environment]?.loc())
         add("motivation",
-            if (isBg()) "Мотивация (личностно Слънце)" else "Motivation (Personality Sun)",
+            tr("Motivation (Personality Sun)", "Мотивация (личностно Слънце)"),
             motivationName(v.motivation),
             HdVariableTexts.motivation[v.motivation]?.loc())
         add("perspective",
-            if (isBg()) "Перспектива (личностен възел)" else "Perspective (Personality Node)",
+            tr("Perspective (Personality Node)", "Перспектива (личностен възел)"),
             perspectiveName(v.perspective),
             HdVariableTexts.perspective[v.perspective]?.loc())
 
         if (items.isEmpty()) return
 
         if (chart.birthTimeIsRounded) {
-            items += (if (isBg()) "⚠ Точност на часа" else "⚠ Birth-time accuracy") to
-                (if (isBg())
-                    "Часът на раждане е записан на кръгъл час или половин час, което обикновено значи, че е закръглен. Храносмилането и средата се четат до тон — Слънцето минава един тон за около 38 минути — така че при закръглен час втората половина от тези две (вариантът) може да е грешна. Първата половина, самият вид, търпи няколко часа отклонение и остава надеждна."
-                 else
-                    "The stored birth time falls on a round hour or half-hour, which usually means it was rounded. Digestion and Environment are read to the tone — the Sun crosses one tone in about 38 minutes — so with a rounded time the second half of those two (the variant) may be wrong. The first half, the kind itself, tolerates a few hours and stays reliable.")
+            items += tr("⚠ Birth-time accuracy", "⚠ Точност на часа") to
+                tr("The stored birth time falls on a round hour or half-hour, which usually means it was rounded. Digestion and Environment are read to the tone — the Sun crosses one tone in about 38 minutes — so with a rounded time the second half of those two (the variant) may be wrong. The first half, the kind itself, tolerates a few hours and stays reliable.", "Часът на раждане е записан на кръгъл час или половин час, което обикновено значи, че е закръглен. Храносмилането и средата се четат до тон — Слънцето минава един тон за около 38 минути — така че при закръглен час втората половина от тези две (вариантът) може да е грешна. Първата половина, самият вид, търпи няколко часа отклонение и остава надеждна.")
         }
 
         addDescCard(
-            title   = if (isBg()) "Четирите стрелки" else "The four arrows",
-            heading = if (isBg()) "Как приемате и какво ви движи" else "How you take things in, and what moves you",
+            title   = tr("The four arrows", "Четирите стрелки"),
+            heading = tr("How you take things in, and what moves you", "Как приемате и какво ви движи"),
             items   = items
         )
     }
@@ -703,9 +769,9 @@ class HumanDesignFragment : Fragment(), Exportable {
         val key = HdParentingTexts.keyFor(chart.type, chart.authority)
         val text = HdParentingTexts.parenting[key]?.loc() ?: return
         addDescCard(
-            title   = if (isBg()) "Ако това е дете" else "If this is a child",
+            title   = tr("If this is a child", "Ако това е дете"),
             heading = "${getString(typeRes(chart.type))} · ${getString(authorityRes(chart.authority))}",
-            items   = listOf((if (isBg()) "Как да го гледате" else "How to raise them") to text)
+            items   = listOf(tr("How to raise them", "Как да го гледате") to text)
         )
     }
 
@@ -722,7 +788,7 @@ class HumanDesignFragment : Fragment(), Exportable {
                 })
             return
         }
-        val none = if (isBg()) "— изберете втори човек —" else "— pick a second person —"
+        val none = tr("— pick a second person —", "— изберете втори човек —")
         val spinner = android.widget.Spinner(ctx).apply {
             val names = listOf(none) + others.map { it.name }
             adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, names).also {
@@ -763,16 +829,16 @@ class HumanDesignFragment : Fragment(), Exportable {
                 }
             }
             group(HdConnectionKind.ELECTROMAGNETIC, conn.electromagnetic,
-                if (isBg()) "Електромагнитни — създават се между вас" else "Electromagnetic — created between you")
+                tr("Electromagnetic — created between you", "Електромагнитни — създават се между вас"))
             group(HdConnectionKind.COMPROMISE, conn.compromise,
-                if (isBg()) "Компромис — кой отстъпва" else "Compromise — who bends")
+                tr("Compromise — who bends", "Компромис — кой отстъпва"))
             group(HdConnectionKind.DOMINANCE, conn.dominance,
-                if (isBg()) "Доминиране — кой го носи" else "Dominance — who carries it")
+                tr("Dominance — who carries it", "Доминиране — кой го носи"))
             group(HdConnectionKind.COMPANIONSHIP, conn.companionship,
-                if (isBg()) "Другарство — общо и лесно" else "Companionship — shared and easy")
+                tr("Companionship — shared and easy", "Другарство — общо и лесно"))
 
             if (conn.aConditionsB.isNotEmpty() || conn.bConditionsA.isNotEmpty()) {
-                items += (if (isBg()) "Обуславяне" else "Conditioning") to HdConnectionTexts.conditioning.loc()
+                items += tr("Conditioning", "Обуславяне") to HdConnectionTexts.conditioning.loc()
                 if (conn.aConditionsB.isNotEmpty()) items +=
                     "${state.selected?.name ?: "A"} → ${state.partner?.name ?: "B"}" to
                         conn.aConditionsB.joinToString(", ") { centerName(it) }
@@ -781,13 +847,13 @@ class HumanDesignFragment : Fragment(), Exportable {
                         conn.bConditionsA.joinToString(", ") { centerName(it) }
             }
             if (conn.bothOpenCentres.isNotEmpty()) {
-                items += (if (isBg()) "Отворено и у двамата" else "Open in both of you") to HdConnectionTexts.bothOpen.loc()
+                items += tr("Open in both of you", "Отворено и у двамата") to HdConnectionTexts.bothOpen.loc()
                 items += "" to conn.bothOpenCentres.joinToString(", ") { centerName(it) }
             }
         }
 
         addDescCard(
-            title    = if (isBg()) "Свързваща карта" else "Connection chart",
+            title    = tr("Connection chart", "Свързваща карта"),
             heading  = state.partner?.let { "${state.selected?.name} + ${it.name}" },
             items    = items,
             extraTop = spinner,
@@ -796,64 +862,64 @@ class HumanDesignFragment : Fragment(), Exportable {
     }
 
     private fun centerName(c: HdCenter) = when (c) {
-        HdCenter.HEAD         -> if (isBg()) "Глава" else "Head"
-        HdCenter.AJNA         -> if (isBg()) "Аджна" else "Ajna"
-        HdCenter.THROAT       -> if (isBg()) "Гърло" else "Throat"
+        HdCenter.HEAD         -> tr("Head", "Глава")
+        HdCenter.AJNA         -> tr("Ajna", "Аджна")
+        HdCenter.THROAT       -> tr("Throat", "Гърло")
         HdCenter.G            -> "G"
-        HdCenter.HEART        -> if (isBg()) "Сърце / Его" else "Heart / Ego"
-        HdCenter.SACRAL       -> if (isBg()) "Сакрален" else "Sacral"
-        HdCenter.SPLEEN       -> if (isBg()) "Слезка" else "Spleen"
-        HdCenter.SOLAR_PLEXUS -> if (isBg()) "Слънчев Сплит" else "Solar Plexus"
-        HdCenter.ROOT         -> if (isBg()) "Корен" else "Root"
+        HdCenter.HEART        -> tr("Heart / Ego", "Сърце / Его")
+        HdCenter.SACRAL       -> tr("Sacral", "Сакрален")
+        HdCenter.SPLEEN       -> tr("Spleen", "Слезка")
+        HdCenter.SOLAR_PLEXUS -> tr("Solar Plexus", "Слънчев Сплит")
+        HdCenter.ROOT         -> tr("Root", "Корен")
     }
 
     // ── Variable value names ──────────────────────────────────────────────────
     private fun determinationName(d: HdDetermination) = when (d) {
-        HdDetermination.APPETITE_CONSECUTIVE -> if (isBg()) "Последователен апетит" else "Consecutive Appetite"
-        HdDetermination.APPETITE_ALTERNATING -> if (isBg()) "Редуващ се апетит" else "Alternating Appetite"
-        HdDetermination.TASTE_OPEN           -> if (isBg()) "Отворен вкус" else "Open Taste"
-        HdDetermination.TASTE_CLOSED         -> if (isBg()) "Затворен вкус" else "Closed Taste"
-        HdDetermination.THIRST_NERVOUS       -> if (isBg()) "Нервна жажда" else "Nervous Thirst"
-        HdDetermination.THIRST_CALM          -> if (isBg()) "Спокойна жажда" else "Calm Thirst"
-        HdDetermination.TOUCH_COLD           -> if (isBg()) "Студен допир" else "Cold Touch"
-        HdDetermination.TOUCH_HOT            -> if (isBg()) "Топъл допир" else "Hot Touch"
-        HdDetermination.SOUND_HIGH           -> if (isBg()) "Висок звук" else "High Sound"
-        HdDetermination.SOUND_LOW            -> if (isBg()) "Нисък звук" else "Low Sound"
-        HdDetermination.LIGHT_DIRECT         -> if (isBg()) "Пряка светлина" else "Direct Light"
-        HdDetermination.LIGHT_INDIRECT       -> if (isBg()) "Непряка светлина" else "Indirect Light"
+        HdDetermination.APPETITE_CONSECUTIVE -> tr("Consecutive Appetite", "Последователен апетит")
+        HdDetermination.APPETITE_ALTERNATING -> tr("Alternating Appetite", "Редуващ се апетит")
+        HdDetermination.TASTE_OPEN           -> tr("Open Taste", "Отворен вкус")
+        HdDetermination.TASTE_CLOSED         -> tr("Closed Taste", "Затворен вкус")
+        HdDetermination.THIRST_NERVOUS       -> tr("Nervous Thirst", "Нервна жажда")
+        HdDetermination.THIRST_CALM          -> tr("Calm Thirst", "Спокойна жажда")
+        HdDetermination.TOUCH_COLD           -> tr("Cold Touch", "Студен допир")
+        HdDetermination.TOUCH_HOT            -> tr("Hot Touch", "Топъл допир")
+        HdDetermination.SOUND_HIGH           -> tr("High Sound", "Висок звук")
+        HdDetermination.SOUND_LOW            -> tr("Low Sound", "Нисък звук")
+        HdDetermination.LIGHT_DIRECT         -> tr("Direct Light", "Пряка светлина")
+        HdDetermination.LIGHT_INDIRECT       -> tr("Indirect Light", "Непряка светлина")
     }
 
     private fun environmentName(e: HdEnvironment) = when (e) {
-        HdEnvironment.CAVES_SELECTIVE    -> if (isBg()) "Избирателни пещери" else "Selective Caves"
-        HdEnvironment.CAVES_WET          -> if (isBg()) "Влажни пещери" else "Wet Caves"
-        HdEnvironment.MARKETS_INTERNAL   -> if (isBg()) "Вътрешни пазари" else "Internal Markets"
-        HdEnvironment.MARKETS_EXTERNAL   -> if (isBg()) "Външни пазари" else "External Markets"
-        HdEnvironment.KITCHENS_WET       -> if (isBg()) "Влажни кухни" else "Wet Kitchens"
-        HdEnvironment.KITCHENS_DRY       -> if (isBg()) "Сухи кухни" else "Dry Kitchens"
-        HdEnvironment.MOUNTAINS_ACTIVE   -> if (isBg()) "Активни планини" else "Active Mountains"
-        HdEnvironment.MOUNTAINS_PASSIVE  -> if (isBg()) "Пасивни планини" else "Passive Mountains"
-        HdEnvironment.VALLEYS_NARROW     -> if (isBg()) "Тесни долини" else "Narrow Valleys"
-        HdEnvironment.VALLEYS_WIDE       -> if (isBg()) "Широки долини" else "Wide Valleys"
-        HdEnvironment.SHORES_NATURAL     -> if (isBg()) "Естествени брегове" else "Natural Shores"
-        HdEnvironment.SHORES_ARTIFICIAL  -> if (isBg()) "Изкуствени брегове" else "Artificial Shores"
+        HdEnvironment.CAVES_SELECTIVE    -> tr("Selective Caves", "Избирателни пещери")
+        HdEnvironment.CAVES_WET          -> tr("Wet Caves", "Влажни пещери")
+        HdEnvironment.MARKETS_INTERNAL   -> tr("Internal Markets", "Вътрешни пазари")
+        HdEnvironment.MARKETS_EXTERNAL   -> tr("External Markets", "Външни пазари")
+        HdEnvironment.KITCHENS_WET       -> tr("Wet Kitchens", "Влажни кухни")
+        HdEnvironment.KITCHENS_DRY       -> tr("Dry Kitchens", "Сухи кухни")
+        HdEnvironment.MOUNTAINS_ACTIVE   -> tr("Active Mountains", "Активни планини")
+        HdEnvironment.MOUNTAINS_PASSIVE  -> tr("Passive Mountains", "Пасивни планини")
+        HdEnvironment.VALLEYS_NARROW     -> tr("Narrow Valleys", "Тесни долини")
+        HdEnvironment.VALLEYS_WIDE       -> tr("Wide Valleys", "Широки долини")
+        HdEnvironment.SHORES_NATURAL     -> tr("Natural Shores", "Естествени брегове")
+        HdEnvironment.SHORES_ARTIFICIAL  -> tr("Artificial Shores", "Изкуствени брегове")
     }
 
     private fun motivationName(m: HdMotivation) = when (m) {
-        HdMotivation.FEAR      -> if (isBg()) "Страх" else "Fear"
-        HdMotivation.HOPE      -> if (isBg()) "Надежда" else "Hope"
-        HdMotivation.DESIRE    -> if (isBg()) "Желание" else "Desire"
-        HdMotivation.NEED      -> if (isBg()) "Нужда" else "Need"
-        HdMotivation.GUILT     -> if (isBg()) "Вина" else "Guilt"
-        HdMotivation.INNOCENCE -> if (isBg()) "Невинност" else "Innocence"
+        HdMotivation.FEAR      -> tr("Fear", "Страх")
+        HdMotivation.HOPE      -> tr("Hope", "Надежда")
+        HdMotivation.DESIRE    -> tr("Desire", "Желание")
+        HdMotivation.NEED      -> tr("Need", "Нужда")
+        HdMotivation.GUILT     -> tr("Guilt", "Вина")
+        HdMotivation.INNOCENCE -> tr("Innocence", "Невинност")
     }
 
     private fun perspectiveName(p: HdPerspective) = when (p) {
-        HdPerspective.SURVIVAL    -> if (isBg()) "Оцеляване" else "Survival"
-        HdPerspective.POSSIBILITY -> if (isBg()) "Възможност" else "Possibility"
-        HdPerspective.POWER       -> if (isBg()) "Сила" else "Power"
-        HdPerspective.WANTING     -> if (isBg()) "Искане" else "Wanting"
-        HdPerspective.PROBABILITY -> if (isBg()) "Вероятност" else "Probability"
-        HdPerspective.PERSONAL    -> if (isBg()) "Лично" else "Personal"
+        HdPerspective.SURVIVAL    -> tr("Survival", "Оцеляване")
+        HdPerspective.POSSIBILITY -> tr("Possibility", "Възможност")
+        HdPerspective.POWER       -> tr("Power", "Сила")
+        HdPerspective.WANTING     -> tr("Wanting", "Искане")
+        HdPerspective.PROBABILITY -> tr("Probability", "Вероятност")
+        HdPerspective.PERSONAL    -> tr("Personal", "Лично")
     }
 
     private fun addDescCard(
@@ -922,7 +988,7 @@ class HumanDesignFragment : Fragment(), Exportable {
             visibility = if (open) View.VISIBLE else View.GONE
         }
         val collapseHint = TextView(ctx).apply {
-            text = if (open) (if (isBg()) "▲ скрий" else "▲ hide") else if (isBg()) "▼ покажи детайли" else "▼ show details"
+            text = if (open) tr("▲ hide", "▲ скрий") else tr("▼ show details", "▼ покажи детайли")
             setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
             textSize = 12f
         }
@@ -956,12 +1022,15 @@ class HumanDesignFragment : Fragment(), Exportable {
         collapseHint.setOnClickListener {
             if (bodyContainer.visibility == View.GONE) {
                 bodyContainer.visibility = View.VISIBLE
-                collapseHint.text = if (isBg()) "▲ скрий" else "▲ hide"
+                collapseHint.text = tr("▲ hide", "▲ скрий")
             } else {
                 bodyContainer.visibility = View.GONE
-                collapseHint.text = if (isBg()) "▼ покажи детайли" else "▼ show details"
+                collapseHint.text = tr("▼ show details", "▼ покажи детайли")
             }
         }
+
+        // A closed card opens wherever it is tapped; an open one closes only from its line, not from the text.
+        inner.setOnClickListener { if (bodyContainer.visibility == View.GONE) collapseHint.performClick() }
 
         card.addView(inner)
         binding.descriptionsContainer.addView(card, if (first) 0 else -1)

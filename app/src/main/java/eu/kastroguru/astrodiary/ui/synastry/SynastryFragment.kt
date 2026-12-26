@@ -8,7 +8,6 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
@@ -16,6 +15,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import eu.kastroguru.astrodiary.R
+import eu.kastroguru.astrodiary.data.AppText
 import eu.kastroguru.astrodiary.databinding.FragmentSynastryBinding
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.synastry.Resonance
@@ -64,10 +64,6 @@ class SynastryFragment : Fragment(), Exportable {
             }
         }
     }
-
-    private fun isBg() = AppCompatDelegate.getApplicationLocales().toLanguageTags().startsWith("bg")
-
-    private fun Pair<String, String>.loc() = if (isBg()) second else first
 
     /** Rebound only when the list of people actually changes, so picking one does not reset it. */
     private fun bindSpinner(state: SynastryViewModel.State) {
@@ -173,7 +169,7 @@ class SynastryFragment : Fragment(), Exportable {
     }
 
     private fun eu.kastroguru.astrodiary.domain.interpretation.Bilingual.pick(): String =
-        if (isBg()) bg else en
+        AppText.of(this)
 
     private fun bodyName(key: String): String =
         Planet.values().find { it.key == key }?.localizedName(requireContext()) ?: key

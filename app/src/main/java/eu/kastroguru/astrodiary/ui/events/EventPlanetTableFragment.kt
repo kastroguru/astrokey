@@ -13,7 +13,10 @@ import eu.kastroguru.astrodiary.domain.calculator.AstroCalculator
 import eu.kastroguru.astrodiary.ui.chart.PlanetRowAdapter
 import eu.kastroguru.astrodiary.ui.chart.populatePlanetTable
 import eu.kastroguru.astrodiary.ui.chart.setupPlanetTable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -40,14 +43,16 @@ class EventPlanetTableFragment : Fragment() {
         viewModel.selectItem(id)
 
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.selectedItem.collect { entity ->
-                entity ?: return@collect
-                val astroData = astroCalculator.calculate(
-                    entity.yearUtc, entity.monthUtc, entity.dayUtc,
-                    entity.hourUtc + entity.minutesUtc / 60.0,
-                    entity.latitude, entity.longitude,
-                    chartDisplayPrefs.houseSystemChar
-                )
+            viewModel.selectedItem.collectLatest { entity ->
+                entity ?: return@collectLatest
+                val astroData = withContext(Dispatchers.Default) {
+                    astroCalculator.calculate(
+                        entity.yearUtc, entity.monthUtc, entity.dayUtc,
+                        entity.hourUtc + entity.minutesUtc / 60.0,
+                        entity.latitude, entity.longitude,
+                        chartDisplayPrefs.houseSystemChar
+                    )
+                }
                 populatePlanetTable(adapter, binding.cardAspectGrid, binding.containerAspectGrid, astroData, chartDisplayPrefs, requireContext())
             }
         }

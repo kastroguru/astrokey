@@ -8,6 +8,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.core.graphics.ColorUtils
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import kotlin.math.cos
 import kotlin.math.sin
@@ -118,6 +119,29 @@ internal object WheelArt {
         val s = sin(a).toFloat()
         canvas.drawLine(cx + r1 * c, cy + r1 * s, cx + r2 * c, cy + r2 * s, paint)
     }
+
+    /**
+     * "Asc", "MC" … on the angles that are no house cusp: all four in Whole Sign, the Midheaven and its
+     * opposite in Equal. There the line alone would read as one more cusp.
+     */
+    fun angleNames(canvas: Canvas, cx: Float, cy: Float, radius: Float, size: Float, lines: List<Houses.Line>, angle: (Double) -> Double) {
+        val text = mk { textAlign = Paint.Align.CENTER; textSize = size; color = INK; isFakeBoldText = true }
+        val edge = mk {
+            textAlign = Paint.Align.CENTER; textSize = size; color = Color.WHITE; isFakeBoldText = true
+            style = Paint.Style.STROKE; strokeWidth = size * 0.35f; strokeJoin = Paint.Join.ROUND
+        }
+        for (line in lines) {
+            if (line.isCusp) continue
+            val name = ANGLE_NAMES[line.angle] ?: continue
+            val a = Math.toRadians(angle(line.longitude))
+            val x = cx + radius * cos(a).toFloat()
+            val y = cy + radius * sin(a).toFloat() + size * 0.36f
+            canvas.drawText(name, x, y, edge)
+            canvas.drawText(name, x, y, text)
+        }
+    }
+
+    private val ANGLE_NAMES = mapOf("asc" to "Asc", "dsc" to "Dsc", "mc" to "MC", "ic" to "IC")
 
     /** An aspect as a drawn sign on a white coin; the fonts of older phones lack half of these. */
     fun aspectBadge(canvas: Canvas, x: Float, y: Float, s: Float, angle: Int) {

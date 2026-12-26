@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import eu.kastroguru.astrodiary.domain.calculator.PrimaryDirectionsCalculator.DirectedPosition
 import eu.kastroguru.astrodiary.domain.model.Element
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import kotlin.math.abs
@@ -40,15 +41,14 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
         val isDirect: Boolean,
     )
 
-    var ascendant: Double = 0.0
+    /** The natal houses in the current house system. */
+    var houses: Houses? = null
         set(v) { field = v; invalidate() }
     var natalLongitudes: Map<String, Double> = emptyMap()
         set(v) { field = v; invalidate() }
     var directed: List<DirectedPosition> = emptyList()
         set(v) { field = v; invalidate() }
     var activeLinks: List<ActiveLink> = emptyList()
-        set(v) { field = v; invalidate() }
-    var houseCusps: List<Double> = emptyList()   // 12 cusps (absolute degrees), per the house system
         set(v) { field = v; invalidate() }
 
     private var revealedKey: String? = null
@@ -60,6 +60,7 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
     private val R_DIR_MARK = 0.76f   // directed point markers (smaller circle)
     private val R_NATAL_GLY = 0.645f // natal glyphs (spread, just outside the aspect circle)
     private val R_ASPECT   = 0.56f   // aspect circle — natal POINTS land here; chords drawn on it
+    private val R_ANGLE    = 0.445f  // names of the angles that are no cusp, inside the house numbers
 
     private fun mk(b: Paint.() -> Unit) = Paint(Paint.ANTI_ALIAS_FLAG).apply(b)
     private val connPnt  = mk { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Color.parseColor("#555273") }
@@ -96,19 +97,17 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
         WheelArt.ring(canvas, cx, cy, r * R_DIR_MARK)
         WheelArt.ring(canvas, cx, cy, r * R_ASPECT)
 
-        // ── House cusps (per the configured house system) ─────────────────────
-        if (houseCusps.size == 12) {
-            for (i in 0 until 12) {
-                val ang = chartAngle(houseCusps[i])
-                val isAxis = i == 0 || i == 3 || i == 6 || i == 9  // ASC / IC / DESC / MC
-                val pnt = if (isAxis) axisPnt else cuspPnt
-                pnt.color = ZodiacGlyphs.elementColor(ZodiacSign.fromDegree(houseCusps[i].mod(360.0)).element)
-                spoke(canvas, cx, cy, r * R_ASPECT, r * R_SIGN_IN, ang, pnt)
-                var span = houseCusps[(i + 1) % 12] - houseCusps[i]
-                if (span < 0) span += 360.0
-                val (nx, ny) = pt(cx, cy, r * (R_ASPECT - 0.052f), chartAngle(houseCusps[i] + span / 2.0))
-                houseNumPnt.textSize = r * 0.030f
-                canvas.drawText("${i + 1}", nx, ny + houseNumPnt.textSize * 0.36f, houseNumPnt)
+        // ── House cusps (per the configured house system) and the four angles ─
+        houses?.let {
+            for (line in it.lines) {
+                val pnt = if (line.angle != null) axisPnt else cuspPnt
+                pnt.color = ZodiacGlyphs.elementColor(ZodiacSign.fromDegree(line.longitude.mod(360.0)).element)
+                spoke(canvas, cx, cy, r * R_ASPECT, r * R_SIGN_IN, chartAngle(line.longitude), pnt)
+            }
+            houseNumPnt.textSize = r * 0.030f
+            for (house in 1..12) {
+                val (nx, ny) = pt(cx, cy, r * (R_ASPECT - 0.052f), chartAngle(it.numberAt(house)))
+                canvas.drawText("$house", nx, ny + houseNumPnt.textSize * 0.36f, houseNumPnt)
             }
         }
 
@@ -129,6 +128,9 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
 
         // ── Natal planets + angles: POINTS land on the aspect circle; glyphs spread just outside ──
         val natalKeys = natalLongitudes.keys.toList()
+        // An angle switched on in Settings already stands among the points below, under its own name
+        val named = natalKeys.map { if (it == "desc") "dsc" else it }
+        WheelArt.angleNames(canvas, cx, cy, r * R_ANGLE, r * 0.040f, houses?.lines.orEmpty().filter { it.angle !in named }, ::chartAngle)
         val natalTrue = natalKeys.map { chartAngle(natalLongitudes[it]!!) }
         val natalDisp = spread(natalTrue, 13.0)
         glyphPnt.textSize = r * 0.058f
@@ -214,7 +216,7 @@ class PrimaryDirectionsWheelView @JvmOverloads constructor(
 
     // ── Helpers ─────────────────────────────────────────────────────────────
     private fun chartAngle(ecliptic: Double): Double {
-        var v = (180.0 - (ecliptic - ascendant)) % 360.0
+        var v = (180.0 - (ecliptic - (houses?.ascendant ?: 0.0))) % 360.0
         if (v < 0) v += 360.0
         return v
     }

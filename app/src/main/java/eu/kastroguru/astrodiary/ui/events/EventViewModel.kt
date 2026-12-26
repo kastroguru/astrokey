@@ -5,19 +5,20 @@ import androidx.lifecycle.viewModelScope
 import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.kastroguru.astrodiary.data.LocationCache
 import eu.kastroguru.astrodiary.data.SelectedChartStore
 import eu.kastroguru.astrodiary.data.db.entity.BirthDataEntity
 import eu.kastroguru.astrodiary.data.db.entity.HistoryEventEntity
-import eu.kastroguru.astrodiary.data.network.GeocodingApi
-import eu.kastroguru.astrodiary.data.network.geocodingMessage
-import eu.kastroguru.astrodiary.data.network.searchPlaces
+import eu.kastroguru.astrodiary.data.network.FoundPlaces
 import eu.kastroguru.astrodiary.data.network.NominatimResult
+import eu.kastroguru.astrodiary.data.network.PlaceFinder
+import eu.kastroguru.astrodiary.data.network.geocodingMessage
 import eu.kastroguru.astrodiary.data.repository.BirthDataRepository
 import eu.kastroguru.astrodiary.data.repository.HistoryEventRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 enum class EventSortOrder { DATE_DESC, DATE_ASC, NAME_ASC }
@@ -41,7 +42,7 @@ sealed class EventUiState {
 sealed class EventFormState {
     object Idle : EventFormState()
     object Loading : EventFormState()
-    data class GeocodingResults(val results: List<NominatimResult>) : EventFormState()
+    data class PlacesFound(val found: FoundPlaces) : EventFormState()
     data class Success(val id: Long) : EventFormState()
     data class Error(val message: String) : EventFormState()
 }
@@ -50,8 +51,7 @@ sealed class EventFormState {
 class EventViewModel @Inject constructor(
     private val repository: HistoryEventRepository,
     private val birthDataRepository: BirthDataRepository,
-    private val geocodingApi: GeocodingApi,
-    private val locationCache: LocationCache,
+    private val placeFinder: PlaceFinder,
     private val selectedChartStore: SelectedChartStore,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -174,32 +174,20 @@ class EventViewModel @Inject constructor(
         viewModelScope.launch { repository.deleteTag(tag, deleteEvents) }
     }
 
-    fun searchCity(city: String, country: String) {
+    /** @param online looks past the place remembered for these words. */
+    fun searchCity(city: String, country: String, online: Boolean = false) {
         viewModelScope.launch {
             _formState.value = EventFormState.Loading
-            try {
-                // Check local cache first to avoid repeat API calls
-                val cached = locationCache.get(city, country)
-                if (cached != null) {
-                    val fakeResult = NominatimResult(
-                        lat = cached.lat.toString(), lon = cached.lon.toString(),
-                        displayName = listOf(city, country).filter { it.isNotBlank() }
-                            .joinToString(", ") + " (cached)",
-                        address = null
-                    )
-                    _formState.value = EventFormState.GeocodingResults(listOf(fakeResult))
-                } else {
-                    val query = if (country.isNotBlank()) "$city, $country" else city
-                    _formState.value = EventFormState.GeocodingResults(geocodingApi.searchPlaces(query))
-                }
+            _formState.value = try {
+                EventFormState.PlacesFound(placeFinder.find(city, country, online))
             } catch (e: Exception) {
-                _formState.value = EventFormState.Error(e.geocodingMessage(context))
+                EventFormState.Error(e.geocodingMessage(context))
             }
         }
     }
 
-    fun cacheLocation(city: String, country: String, lat: Double, lon: Double, tz: String) =
-        locationCache.put(city, country, lat, lon, tz)
+    fun rememberPlace(found: FoundPlaces, place: NominatimResult, timezoneId: String) =
+        placeFinder.remember(found, place, timezoneId)
 
     fun calculateAndSave(
         name: String, year: Int, month: Int, day: Int, hour: Int, minutes: Int,
@@ -207,13 +195,19 @@ class EventViewModel @Inject constructor(
         description: String, tags: String, isGlobal: Boolean, personId: Long? = null,
         imagePath: String? = null, editId: Long = 0L
     ) {
+        if (_formState.value !is EventFormState.Idle) return    // a second tap would store a second event
+        // From here on the photo belongs to the event being written, even if the screen is left at once.
+        val photo = unsavedPhoto.also { unsavedPhoto = null }
         viewModelScope.launch {
             _formState.value = EventFormState.Loading
-            val result = repository.calculateAndSave(
-                name, year, month, day, hour, minutes,
-                city, country, timezoneId, latitude, longitude,
-                description, tags, isGlobal, personId, imagePath, editId
-            )
+            val result = withContext(NonCancellable) {
+                repository.calculateAndSave(
+                    name, year, month, day, hour, minutes,
+                    city, country, timezoneId, latitude, longitude,
+                    description, tags, isGlobal, personId, imagePath, editId
+                )
+            }
+            if (result.isFailure) unsavedPhoto = photo
             if (result.isSuccess) {
                 _formState.value = EventFormState.Success(result.getOrThrow())
             } else {
@@ -224,8 +218,19 @@ class EventViewModel @Inject constructor(
 
     fun resetFormState() { _formState.value = EventFormState.Idle }
 
+    /** A photo picked in the form while no event owns it. It outlives a tab switch and goes with the form. */
+    private var unsavedPhoto: String? = null
+
     /** Copies a picked image into internal storage; returns its stored path (null on failure). */
     suspend fun saveImage(uri: android.net.Uri): String? = repository.saveImage(uri)
+
+    /** Remembers the photo now in the form, null for none, and removes the one picked before it. */
+    fun holdPhoto(path: String?) {
+        if (unsavedPhoto != path) repository.deleteImageFile(unsavedPhoto)
+        unsavedPhoto = path
+    }
+
+    override fun onCleared() = repository.deleteImageFile(unsavedPhoto)
 
     /** Removes an owned image file (on replace, on image delete, or once a delete is permanent). */
     fun deleteImageFile(path: String?) = repository.deleteImageFile(path)

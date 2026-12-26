@@ -7,11 +7,13 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import eu.kastroguru.astrodiary.domain.model.Houses
 import eu.kastroguru.astrodiary.domain.model.Planet
 import eu.kastroguru.astrodiary.domain.model.ZodiacSign
 import kotlin.math.*
 import eu.kastroguru.astrodiary.ui.chart.WheelArt
 import eu.kastroguru.astrodiary.ui.chart.ZodiacGlyphs
+import eu.kastroguru.astrodiary.ui.chart.spreadOnCircle
 import eu.kastroguru.astrodiary.ui.chart.wheelHeight
 
 /**
@@ -38,7 +40,7 @@ class TransitFocusWheelView @JvmOverloads constructor(
     var focusTransitKey: String = ""
     var natalAbs:   Map<String, Double> = emptyMap(); set(v) { field = v; invalidate() }
     var transitAbs: Map<String, Double> = emptyMap(); set(v) { field = v; invalidate() }
-    var natalCusps: List<Double> = emptyList();        set(v) { field = v; invalidate() }
+    var natalHouses: Houses? = null;                   set(v) { field = v; invalidate() }
     var natalRulerKey:   String = ""
     var transitRulerKey: String = ""
 
@@ -88,6 +90,7 @@ class TransitFocusWheelView @JvmOverloads constructor(
     private val R_HOUSE    = 0.53f
     private val R_HNUM     = 0.505f
     private val R_ASPECT   = 0.48f
+    private val R_ANGLE    = 0.44f   // names of the angles that are no cusp
 
     // ── Colours ───────────────────────────────────────────────────────────────
     private val C_BG         = Color.WHITE
@@ -124,7 +127,6 @@ class TransitFocusWheelView @JvmOverloads constructor(
     }
     private fun angleDiff(a: Double, b: Double): Double { val r = abs(a-b)%360.0; return if(r>180) 360-r else r }
     private fun angDist(a: Double, b: Double): Double { val d=((b-a+360.0)%360.0); return if(d>180.0) 360.0-d else d }
-    private fun midBetween(a: Double, b: Double) = (a + ((b-a+360.0)%360.0)/2.0 + 360.0) % 360.0
 
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
@@ -181,7 +183,7 @@ class TransitFocusWheelView @JvmOverloads constructor(
         if (natalAbs.isEmpty()) return
         val cx = width / 2f; val cy = height / 2f
         val R  = min(cx, cy) * 0.95f
-        val asc = natalCusps.getOrElse(0) { 0.0 }
+        val asc = natalHouses?.ascendant ?: 0.0
 
         canvas.save()
         canvas.translate(tx, ty)
@@ -199,6 +201,7 @@ class TransitFocusWheelView @JvmOverloads constructor(
         drawNatalAspects(canvas, cx, cy, R, asc)
         drawTransitAspects(canvas, cx, cy, R, asc)
         drawCrossAspect(canvas, cx, cy, R, asc)
+        natalHouses?.let { WheelArt.angleNames(canvas, cx, cy, R * R_ANGLE, R * 0.042f, it.lines) { lon -> chartAngle(lon, asc) } }
 
         // Planets drawn on top
         drawPlanets(canvas, cx, cy, R, asc)
@@ -212,18 +215,19 @@ class TransitFocusWheelView @JvmOverloads constructor(
 
     // ── House divisions ───────────────────────────────────────────────────────
     private fun drawHouseDivisions(canvas: Canvas, cx: Float, cy: Float, R: Float, asc: Double) {
-        if (natalCusps.size < 12) return
+        val houses = natalHouses ?: return
         // Cusps take their sign's element colour, as on the natal wheel
         val axisPnt  = mk { style = Paint.Style.STROKE; strokeWidth = 4.5f }
         val housePnt = mk { style = Paint.Style.STROKE; strokeWidth = 3.0f }
         val numPnt   = mk { textAlign = Paint.Align.CENTER; color = C_HOUSE_NUM; textSize = R * 0.044f }
-        for (i in 0 until 12) {
-            val pnt = if (i%3==0) axisPnt else housePnt
-            pnt.color = ZodiacGlyphs.elementColor(ZodiacSign.fromDegree(natalCusps[i].mod(360.0)).element)
-            spoke(canvas, cx, cy, R*R_SIGN_IN, R*R_HOUSE, chartAngle(natalCusps[i], asc), pnt)
-            val mid = midBetween(natalCusps[i], natalCusps[(i+1)%12])
-            val (hx, hy) = pt(cx, cy, R*R_HNUM, chartAngle(mid, asc))
-            canvas.drawText("${i+1}", hx, hy + numPnt.textSize*0.36f, numPnt)
+        for (line in houses.lines) {
+            val pnt = if (line.angle != null) axisPnt else housePnt
+            pnt.color = ZodiacGlyphs.elementColor(ZodiacSign.fromDegree(line.longitude.mod(360.0)).element)
+            spoke(canvas, cx, cy, R*R_SIGN_IN, R*R_HOUSE, chartAngle(line.longitude, asc), pnt)
+        }
+        for (house in 1..12) {
+            val (hx, hy) = pt(cx, cy, R*R_HNUM, chartAngle(houses.numberAt(house), asc))
+            canvas.drawText("$house", hx, hy + numPnt.textSize*0.36f, numPnt)
         }
     }
 
@@ -354,6 +358,9 @@ class TransitFocusWheelView @JvmOverloads constructor(
         }
     }
 
+    /** Where each label ended up, by natal or not and planet key: the ruler's circle goes round the glyph. */
+    private val shownAt = HashMap<Pair<Boolean, String>, Double>()
+
     // ── All planets on single ring ────────────────────────────────────────────
     private fun drawPlanets(canvas: Canvas, cx: Float, cy: Float, R: Float, asc: Double) {
         val relNatal   = relevantNatalKeys()
@@ -369,13 +376,14 @@ class TransitFocusWheelView @JvmOverloads constructor(
         }
 
         val angles   = entries.map { chartAngle(it.absD, asc) }
-        val resolved = resolveCollisions(angles)
+        val resolved = spreadOnCircle(angles, LABEL_SEP)
         val fsBase   = R * 0.082f; val fsLg = R * 0.097f
         val connPnt  = mk { color=C_CONN; style=Paint.Style.STROKE; strokeWidth=0.8f; alpha=130 }
         val degPnt   = mk { textAlign=Paint.Align.CENTER; textSize=R*0.038f }
 
         entries.forEachIndexed { i, e ->
             val dispAngle = resolved[i]; val trueAngle = angles[i]
+            shownAt[e.isNatal to e.planet.key] = dispAngle
             val fs = if (e.isFocus) fsLg else fsBase
             val (px, py) = pt(cx, cy, R * R_PLANET, dispAngle)
 
@@ -407,38 +415,20 @@ class TransitFocusWheelView @JvmOverloads constructor(
     private fun drawRulerCircles(canvas: Canvas, cx: Float, cy: Float, R: Float, asc: Double) {
         val dash = DashPathEffect(floatArrayOf(9f, 5f), 0f)
         val cr   = R * 0.054f
-        // Natal ruler at its natal position (gold)
+        // Natal ruler round its natal glyph (gold)
         natalAbs[natalRulerKey]?.let { deg ->
-            val (rx, ry) = pt(cx, cy, R * R_PLANET, chartAngle(deg, asc))
+            val (rx, ry) = pt(cx, cy, R * R_PLANET, shownAt[true to natalRulerKey] ?: chartAngle(deg, asc))
             canvas.drawCircle(rx, ry, cr, mk { style=Paint.Style.STROKE; strokeWidth=2.4f; setColor(C_NATAL); pathEffect=dash })
         }
-        // Transit ruler at its transit position (blue)
+        // Transit ruler round its transit glyph (blue)
         transitAbs[transitRulerKey]?.let { deg ->
-            val (rx, ry) = pt(cx, cy, R * R_PLANET, chartAngle(deg, asc))
+            val (rx, ry) = pt(cx, cy, R * R_PLANET, shownAt[false to transitRulerKey] ?: chartAngle(deg, asc))
             canvas.drawCircle(rx, ry, cr, mk { style=Paint.Style.STROKE; strokeWidth=2.4f; setColor(C_TRANSIT); pathEffect=dash })
         }
     }
 
-    // ── Collision resolution (same algorithm as AstroChartView) ──────────────
-    private fun resolveCollisions(angles: List<Double>, minSep: Double = 9.0): List<Double> {
-        val n = angles.size; if (n <= 1) return angles
-        val indexed = angles.mapIndexed { i, a -> i to a }.sortedBy { it.second }
-        val disp = indexed.map { it.second }.toMutableList()
-        repeat(50) {
-            var i = 0
-            while (i < n) {
-                val cl = mutableListOf(i)
-                while (cl.last() < n-1 && ((disp[cl.last()+1]-disp[cl.last()]+360.0)%360.0) < minSep)
-                    cl.add(cl.last()+1)
-                if (cl.size > 1) {
-                    val cen = cl.map { disp[it] }.average(); val hs = minSep*(cl.size-1)/2.0
-                    cl.forEachIndexed { idx, pidx -> disp[pidx] = (cen-hs+idx*minSep+360.0)%360.0 }
-                }
-                i += cl.size
-            }
-        }
-        val result = DoubleArray(n); indexed.forEachIndexed { si, (oi, _) -> result[oi] = disp[si] }
-        return result.toList()
+    private companion object {
+        /** Smallest angle between two planet labels. */
+        const val LABEL_SEP = 9.0
     }
-
 }
