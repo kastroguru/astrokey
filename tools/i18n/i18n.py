@@ -112,6 +112,7 @@ def problems(lang, en, text):
         found.append("colon lost")          # the screen splits headings from texts at the colon
     cyr, lat = len(re.findall("[Ѐ-ӿ]", text)), len(re.findall("[A-Za-zÀ-ɏ]", text))
     if lang in CYRILLIC:
+        text = text.replace("\\n", " \n")   # an Android line break is not a Latin letter
         if re.search(r"[A-Za-z][Ѐ-ӿ]|[Ѐ-ӿ][A-Za-z]", text) or (lat > cyr and len(en) > 40):
             found.append("mixed alphabets")
         if re.search("[ъ](?![еёюя])|[ѝЍ]", text):
@@ -126,11 +127,13 @@ def problems(lang, en, text):
 
 
 def typography(lang, text):
-    """French wants a no-break space inside its quotes and before : ; ! ?, and a curly apostrophe."""
+    """French wants a no-break space inside its quotes and before : ; ! ?; it, Italian and Turkish want a curly apostrophe."""
     if lang == "fr":
         text = re.sub(r" (?=[:;!?»])", "\u00a0", text)
         text = re.sub(r"(?<=«) ", "\u00a0", text)
         text = re.sub(r"(?<=\w)\\?'(?=\w|%)", "’", text)
+    elif lang in ("it", "tr"):
+        text = re.sub(r"\\?'", "’", text)
     return text
 
 

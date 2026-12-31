@@ -366,7 +366,7 @@ class BodygraphView @JvmOverloads constructor(
             val edge = if (left) W * 0.028f else W * 0.972f
             val align = if (left) Paint.Align.LEFT else Paint.Align.RIGHT
             val head = mk { this.color = color; textAlign = align; typeface = medium; textSize = W * 0.025f; letterSpacing = 0.06f }
-            canvas.drawText(title.uppercase(), edge, top, head)
+            canvas.drawText(title.uppercase(java.util.Locale.getDefault()), edge, top, head)
             canvas.drawLine(edge, top + W * 0.012f, edge + (if (left) 1 else -1) * W * 0.125f, top + W * 0.012f,
                 mk { this.color = color; alpha = 90; strokeWidth = W * 0.0022f })
             val glyph = mk { this.color = color; textAlign = Paint.Align.CENTER; textSize = W * 0.034f; alpha = 210 }

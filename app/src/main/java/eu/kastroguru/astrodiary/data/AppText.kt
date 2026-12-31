@@ -16,12 +16,13 @@ enum class AppLanguage(val tag: String, val ownName: String, val finished: Boole
     BULGARIAN("bg", "Български", finished = true),
     ENGLISH("en", "English", finished = true),
     GERMAN("de", "Deutsch", finished = true),
-    SPANISH("es", "Español"),
+    SPANISH("es", "Español", finished = true),
     FRENCH("fr", "Français", finished = true),
-    ITALIAN("it", "Italiano"),
-    RUSSIAN("ru", "Русский"),
-    SERBIAN("sr-Latn", "Srpski"),
-    TURKISH("tr", "Türkçe");
+    ITALIAN("it", "Italiano", finished = true),
+    POLISH("pl", "Polski", finished = true),
+    RUSSIAN("ru", "Русский", finished = true),
+    SERBIAN("sr-Latn", "Srpski", finished = true),
+    TURKISH("tr", "Türkçe", finished = true);
 
     companion object {
         fun of(tags: String): AppLanguage =

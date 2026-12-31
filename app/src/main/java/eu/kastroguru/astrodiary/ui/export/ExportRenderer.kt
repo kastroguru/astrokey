@@ -102,7 +102,7 @@ class ExportRenderer(private val context: Context) {
         fun section(s: ExportSection) {
             val pictureH = s.picture?.let { min(inner * it.height / it.width, SECTION_PICTURE) } ?: 0f
             if (room() < 90f + pictureH) next() else y += 8f
-            paragraph(s.title.uppercase(), paint(9f, GOLD, MEDIUM).apply { letterSpacing = 0.1f }, 3f)
+            paragraph(s.title.uppercase(java.util.Locale.getDefault()), paint(9f, GOLD, MEDIUM).apply { letterSpacing = 0.1f }, 3f)
             s.heading?.let { paragraph(it, paint(14f, INK, MEDIUM), 5f) }
             s.picture?.let {
                 val half = pictureH * it.width / it.height / 2f

@@ -952,7 +952,7 @@ class HumanDesignFragment : Fragment(), Exportable {
 
         // Section title
         inner.addView(TextView(ctx).apply {
-            text = title.uppercase()
+            text = title.uppercase(java.util.Locale.getDefault())
             setTextColor(ContextCompat.getColor(ctx, R.color.gold))
             textSize = 11f
             setTypeface(typeface, Typeface.BOLD)
